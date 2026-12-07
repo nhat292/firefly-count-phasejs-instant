@@ -1,0 +1,18 @@
+{
+  "instant_games": {
+    "platform_version": "RICH_GAMEPLAY",
+    "orientation": "PORTRAIT",
+    "navigation_menu_version": "NAV_FLOATING",
+    "custom_update_templates": {
+      "challenge": {
+        "example": "Nam dares you to beat 1,250 in Firefly Count!"
+      },
+      "beat": {
+        "example": "Nam just passed you: 1,320 > 1,250. Take it back!"
+      },
+      "result": {
+        "example": "Nam played your challenge: 1,320 vs 1,250"
+      }
+    }
+  }
+}
