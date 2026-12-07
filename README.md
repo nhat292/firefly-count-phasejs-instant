@@ -19,7 +19,7 @@ npm install
 npm run dev        # http://localhost:5173
 npm test           # unit tests (scoring, difficulty, round generator, RNG, i18n)
 npm run build      # type-check + production build into dist/
-npm run zip        # dist/ → firefly-count.zip for Facebook Web Hosting
+npm run zip        # dist/ → firefly-count.zip for Facebook Web Hosting (pure Node, works on Windows too)
 ```
 
 Outside Facebook the game runs with a local fallback: progress is kept in `localStorage`, leaderboards
@@ -58,6 +58,20 @@ Without a server, the inviter of a friend cannot be verified and rewarded; the i
    `VITE_FB_REWARDED_PLACEMENT=<placement id> npm run build`. Without it the ad button is hidden.
 6. `npm run build && npm run zip`, upload `firefly-count.zip` in Web Hosting, push to Testing, and test with
    two real accounts (share, challenge, invite, "tell a friend", leaderboards, ads) on iOS, Android and web.
+
+## If the upload fails
+
+`npm run zip` already produces the layout Facebook expects and stops with an error otherwise:
+`index.html` and `fbapp-config.json` at the zip root, only files (no folder entries, no hidden files),
+names in lowercase letters, digits, dots and dashes, valid JSON config. Upload that zip as is; do not
+re-zip the `dist` folder by hand (zipping the folder itself puts `index.html` one level down).
+
+If Web Hosting still says "Bundle upload failed", open the failed row in Web Hosting for its detail
+message, or upload with the Graph API, which returns the exact error:
+
+```bash
+curl -X POST "https://graph-video.facebook.com/<APP_ID>/assets" -F "access_token=<APP_TOKEN>" -F "type=BUNDLE" -F "asset=@firefly-count.zip" -F "comment=build"
+```
 
 ## Project layout
 

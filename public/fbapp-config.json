@@ -5,13 +5,13 @@
     "navigation_menu_version": "NAV_FLOATING",
     "custom_update_templates": {
       "challenge": {
-        "example": "Nam dares you to beat 1,250 in Firefly Count!"
+        "example": "Nam dares you to beat 1250 in Firefly Count"
       },
       "beat": {
-        "example": "Nam just passed you: 1,320 > 1,250. Take it back!"
+        "example": "Nam just passed your score in Firefly Count"
       },
       "result": {
-        "example": "Nam played your challenge: 1,320 vs 1,250"
+        "example": "Nam played your Firefly Count challenge"
       }
     }
   }
