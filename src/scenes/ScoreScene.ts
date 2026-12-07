@@ -1,62 +1,173 @@
-import Phaser from 'phaser';
-import { COLORS, HEX } from '../config';
+import type Phaser from 'phaser';
+import { COLORS, GAME, HEX } from '../config';
 import { app, type GameStart } from '../core/app';
 import { i18n } from '../core/i18n';
 import { freshSeed } from '../core/rng';
-import type { LeaderboardRow } from '../fb/IFB';
-import { addAvatar } from '../ui/Avatar';
+import { BaseScene } from '../ui/BaseScene';
 import { ambientFirefly } from '../ui/Fireflies';
-import { toast } from '../ui/Toast';
-import { bodyStyle, fitText, ltext, panel, scoreStyle, titleStyle } from '../ui/theme';
+import { bodyStyle, fitText, iconKey, ltext, panel, scoreStyle, titleStyle } from '../ui/theme';
 import { UIButton } from '../ui/UIButton';
 import type { ScoreData } from './GameScene';
 
-const PANEL = { x: 40, y: 120, w: 640, h: 760 };
+/** Coins for a game: 1 per 100 points. */
+export const coinsFor = (score: number) => Math.floor(score / 100);
 
 /**
- * Results (G01/Screen/Score + NewBest / BeatFriend / Challenge variants): score, round chart,
- * friend rank, "you just passed X", challenge outcome, share / challenge / play again.
+ * Results (screen-score p / l): count-up score, NEW BEST ribbon, 10-round chart, "#N today" when the
+ * platform has an in-game leaderboard, then Play again / Share / Leaderboard / Menu / More games.
+ * Leaving through Play again or Menu is the natural break for an interstitial.
  */
-export class ScoreScene extends Phaser.Scene {
+export class ScoreScene extends BaseScene {
   private sd!: ScoreData;
   private newBest = false;
-  private social!: Phaser.GameObjects.Container;
+  private rank: number | null = null;
+  private saved = false;
+  private leaving = false;
 
   constructor() {
     super('Score');
   }
 
   init(data: ScoreData): void {
-    this.sd = data;
+    if (this.sd !== data) {
+      this.sd = data;
+      this.saved = false;
+      this.rank = null;
+    }
+    this.leaving = false;
   }
 
   create(): void {
-    const { score, start, results, prevBest } = this.sd;
+    this.setupFrame();
+    const { score, prevBest } = this.sd;
     this.newBest = score > prevBest;
+    if (!this.saved) this.save();
 
-    // Save progress first.
+    this.addBackground(true);
+    if (this.o === 'p') this.portrait();
+    else this.wide(this.o === 'l' ? { x: 160, y: 96 } : { x: 20, y: 220 });
+  }
+
+  /** Save progress once per game (not again when the screen is rebuilt on rotation). */
+  private save(): void {
+    this.saved = true;
+    const { score, start, prevBest } = this.sd;
     const d = app.store.data;
-    const patch: Partial<typeof d> = { gamesPlayed: d.gamesPlayed + 1 };
-    if (this.newBest) Object.assign(patch, { best: score, bestSeed: start.seed });
+    const patch: Partial<typeof d> = { gamesPlayed: d.gamesPlayed + 1, coins: d.coins + coinsFor(score) };
+    if (score > prevBest) patch.best = score;
     if (start.mode === 'daily' && score > d.bestDaily) patch.bestDaily = score;
     app.store.update(patch);
     void app.store.flush();
+    void this.postScore();
+    this.maybeHomePrompt();
+  }
 
-    this.add.image(360, 640, 'bg');
+  private async postScore(): Promise<void> {
+    const { score } = this.sd;
+    if (score <= 0) return;
+    await app.platform.setScore(score);
+    if (app.platform.features.leaderboard !== 'in_game') return;
+    const rows = await app.platform.entries('daily');
+    const me = rows.find((r) => r.isMe);
+    if (me && me.rank > 0) {
+      this.rank = me.rank;
+      if (this.scene.isActive()) this.showRank();
+    }
+  }
+
+  /** After the 2nd game or a new best, at most once every 3 days. */
+  private maybeHomePrompt(): void {
+    const d = app.store.data;
+    if (!app.platform.features.addToHome || this.sd.start.tutorial) return;
+    if (!(d.gamesPlayed === 2 || this.newBest)) return;
+    if (Date.now() - d.lastHomePrompt < GAME.homePromptGapMs) return;
+    app.store.update({ lastHomePrompt: Date.now() });
+    this.time.delayedCall(1800, () => {
+      if (!this.scene.isActive() || this.leaving) return;
+      this.scene.launch('HomePrompt', { from: 'Score' });
+      this.scene.pause();
+    });
+  }
+
+  private rankText?: Phaser.GameObjects.Text;
+  private rankAt = { x: 0, y: 0 };
+
+  private showRank(): void {
+    if (this.rank === null) return;
+    this.rankText?.destroy();
+    this.rankText = ltext(this, this.rankAt.x, this.rankAt.y, 'score.todayRank', { rank: this.rank }, bodyStyle(24, HEX.primary, '700')).setOrigin(0.5).setAlpha(0);
+    this.tweens.add({ targets: this.rankText, alpha: 1, duration: 300 });
+  }
+
+  // ─── Layouts ────────────────────────────────────────────────────────────
+
+  private portrait(): void {
+    const P = { x: 40, y: 120, w: 640, h: 760 };
     ambientFirefly(this, 60, 960, 0, 36);
     ambientFirefly(this, 660, 1010, 1, 32);
-    panel(this.add.graphics(), PANEL.x, PANEL.y, PANEL.w, PANEL.h);
+    panel(this.add.graphics(), P.x, P.y, P.w, P.h);
+    if (this.newBest) this.ribbon(360, 120);
+    this.header(360, 192, 292, 370);
+    this.chart(80, 560, 492);
+    this.rankAt = { x: 360, y: 566 };
+    this.coinsLine(360, 616);
+    this.showRank();
 
-    if (this.newBest) this.ribbon();
+    // Share + Leaderboard inside the panel.
+    const row = this.rowButtons();
+    const w = row.length === 2 ? 272 : 560;
+    row.forEach((b, i) => new UIButton(this, row.length === 2 ? 360 + (i === 0 ? -144 : 144) : 360, 794, { w, h: 100, icon: b.icon, iconSize: 40, labelKey: b.key, fontSize: 26, onClick: b.run }));
 
-    ltext(this, 360, 192, start.mode === 'daily' ? 'score.titleDaily' : 'score.title', {}, titleStyle(44, HEX.text, { fontStyle: '700' })).setOrigin(0.5);
-    const scoreText = this.add.text(360, 292, '0', scoreStyle(112, 14)).setOrigin(0.5);
+    new UIButton(this, 360, 970, { w: 560, h: 120, variant: 'primary', icon: 'replay', iconSize: 48, labelKey: 'btn.replay', fontSize: 36, onClick: () => this.leave('again') });
+    const more = app.platform.features.crossPromo;
+    new UIButton(this, more ? 220 : 360, 1100, { w: 260, h: 80, radius: 28, shadowDepth: 6, icon: 'home', iconSize: 36, labelKey: 'btn.home', fontSize: 24, onClick: () => this.leave('menu') });
+    if (more) new UIButton(this, 500, 1100, { w: 260, h: 80, radius: 28, shadowDepth: 6, icon: 'more-games', iconSize: 36, labelKey: 'promo.more', fontSize: 24, onClick: () => app.platform.showMoreGames() });
+  }
+
+  /** Landscape and square: one panel 960×560, results on the left, buttons in a 420 column on the right. */
+  private wide(o: { x: number; y: number }): void {
+    const P = { x: o.x, y: o.y, w: 960, h: 560 };
+    panel(this.add.graphics(), P.x, P.y, P.w, P.h);
+    const lw = P.w - 420;
+    const cx = P.x + lw / 2 + 10;
+    if (this.newBest) this.ribbon(cx, P.y);
+    this.header(cx, P.y + 64, P.y + 152, P.y + 222);
+    this.chart(P.x + 50, lw - 60, P.y + 360);
+    this.rankAt = { x: cx, y: P.y + 430 };
+    this.coinsLine(cx, P.y + 480);
+    this.showRank();
+
+    const g = this.add.graphics();
+    g.lineStyle(3, COLORS.border, 1).lineBetween(P.x + lw, P.y + 32, P.x + lw, P.y + P.h - 32);
+    const bx = P.x + lw + 210;
+    let y = P.y + 40;
+    new UIButton(this, bx, y + 52, { w: 360, h: 104, variant: 'primary', icon: 'replay', iconSize: 44, labelKey: 'btn.replay', fontSize: 32, onClick: () => this.leave('again') });
+    y += 104 + 20;
+    for (const b of this.rowButtons()) {
+      new UIButton(this, bx, y + 40, { w: 360, h: 80, radius: 28, shadowDepth: 6, icon: b.icon, iconSize: 36, labelKey: b.key, fontSize: 24, onClick: b.run });
+      y += 80 + 16;
+    }
+    new UIButton(this, bx, y + 40, { w: 360, h: 80, radius: 28, shadowDepth: 6, icon: 'home', iconSize: 36, labelKey: 'btn.home', fontSize: 24, onClick: () => this.leave('menu') });
+    y += 80 + 16;
+    if (app.platform.features.crossPromo) new UIButton(this, bx, y + 36, { w: 360, h: 72, radius: 26, shadowDepth: 0, variant: 'ghost', icon: 'more-games', iconSize: 32, labelKey: 'promo.more', fontSize: 22, onClick: () => app.platform.showMoreGames() });
+  }
+
+  private rowButtons(): Array<{ icon: 'share' | 'leaderboard'; key: string; run: () => void }> {
+    const f = app.platform.features;
+    const out: Array<{ icon: 'share' | 'leaderboard'; key: string; run: () => void }> = [];
+    if (f.share) out.push({ icon: 'share', key: 'social.share', run: () => void app.platform.share().catch(() => undefined) });
+    if (f.leaderboard === 'in_game') out.push({ icon: 'leaderboard', key: 'landing.leaderboard', run: () => this.leave('leaderboard') });
+    else if (f.leaderboard === 'native_popup') out.push({ icon: 'leaderboard', key: 'landing.leaderboard', run: () => app.platform.showNativeLeaderboard() });
+    return out;
+  }
+
+  private header(cx: number, titleY: number, scoreY: number, subY: number): void {
+    const { score, start, results, prevBest } = this.sd;
+    ltext(this, cx, titleY, start.mode === 'daily' ? 'score.titleDaily' : 'score.title', {}, titleStyle(44, HEX.text, { fontStyle: '700' })).setOrigin(0.5);
+    const scoreText = this.add.text(cx, scoreY, '0', scoreStyle(112, 14)).setOrigin(0.5);
     const counter = { v: 0 };
     this.tweens.add({
-      targets: counter,
-      v: score,
-      duration: 900,
-      ease: 'Cubic.Out',
+      targets: counter, v: score, duration: 900, ease: 'Cubic.Out',
       onUpdate: () => scoreText.setText(i18n.num(Math.round(counter.v))),
       onComplete: () => {
         if (this.newBest) {
@@ -66,61 +177,23 @@ export class ScoreScene extends Phaser.Scene {
       }
     });
     const exact = results.reduce((s, r) => s + r.colors.filter((c) => c.points === 100).length, 0);
-    const totalColors = results.reduce((s, r) => s + r.colors.length, 0);
-    ltext(this, 360, 370, 'score.sub', { exact, total: totalColors, best: Math.max(prevBest, score) }, bodyStyle(22, HEX.muted, '500')).setOrigin(0.5);
-
-    this.chart();
-
-    // Social area (rank, beat, challenge) fills in when Facebook answers.
-    this.social = this.add.container(0, 0);
-    if (start.mode === 'challenge') this.challengeBox();
-    void this.loadSocial();
-
-    // Share / Challenge
-    new UIButton(this, 360 - 144, 794, {
-      w: 272,
-      h: 100,
-      icon: 'share',
-      iconSize: 40,
-      labelKey: 'score.share',
-      fontSize: 26,
-      onClick: () => void this.run(() => app.growth.shareScore(score, start.seed))
-    });
-    new UIButton(this, 360 + 144, 794, {
-      w: 272,
-      h: 100,
-      icon: 'challenge',
-      iconSize: 40,
-      labelKey: 'score.challenge',
-      fontSize: 26,
-      onClick: () => void this.run(() => app.growth.challenge(score, start.seed))
-    });
-
-    // Play again / Menu
-    new UIButton(this, 360, 976, {
-      w: 560,
-      h: 120,
-      variant: 'primary',
-      icon: 'replay',
-      iconSize: 48,
-      labelKey: 'btn.replay',
-      fontSize: 36,
-      onClick: () => this.scene.start('Game', { mode: 'normal', seed: freshSeed() } satisfies GameStart)
-    });
-    new UIButton(this, 360, 1092, {
-      w: 300,
-      h: 72,
-      variant: 'ghost',
-      labelKey: 'btn.home',
-      fontSize: 24,
-      onClick: () => this.scene.start('Landing')
-    });
-
-    void app.ads.preload();
+    const total = results.reduce((s, r) => s + r.colors.length, 0);
+    const sub = ltext(this, cx, subY, 'score.sub', { exact, total, best: Math.max(prevBest, score) }, bodyStyle(22, HEX.muted, '500')).setOrigin(0.5);
+    fitText(sub, 500, 14);
   }
 
-  /** Pink "NEW BEST" ribbon with notched ends, over the top of the panel. */
-  private ribbon(): void {
+  private coinsLine(cx: number, y: number): void {
+    const n = coinsFor(this.sd.score);
+    if (n <= 0) return;
+    const t = ltext(this, 0, y, 'score.coins', { n }, bodyStyle(22, HEX.text, '600')).setOrigin(0, 0.5);
+    const icon = this.add.image(0, y, iconKey('coin')).setDisplaySize(28, 28).setTint(COLORS.primary);
+    const w = 28 + 8 + t.width;
+    icon.setX(cx - w / 2 + 14);
+    t.setX(cx - w / 2 + 36);
+  }
+
+  /** Pink "NEW BEST" ribbon with notched ends. */
+  private ribbon(x: number, y: number): void {
     const w = 340;
     const h = 60;
     const g = this.add.graphics();
@@ -136,19 +209,16 @@ export class ScoreScene extends Phaser.Scene {
     g.fillPath();
     const t = ltext(this, 0, 2, 'score.newBest', {}, titleStyle(32, HEX.night)).setOrigin(0.5);
     fitText(t, w * 0.8);
-    const c = this.add.container(360, 120, [g, t]).setScale(0.4).setAlpha(0).setDepth(10);
+    const c = this.add.container(x, y, [g, t]).setScale(0.4).setAlpha(0).setDepth(10);
     this.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 360, delay: 700, ease: 'Back.Out' });
   }
 
   /** 10 bars, one per round: height = points / max, colour = perfect / partial / miss. */
-  private chart(): void {
+  private chart(left: number, width: number, bottom: number): void {
     const { results } = this.sd;
-    const left = 80;
-    const width = 560;
     const gap = 10;
     const n = 10;
     const bw = (width - gap * (n - 1)) / n;
-    const bottom = 492;
     const g = this.add.graphics();
     for (let i = 0; i < n; i++) {
       const r = results[i];
@@ -162,107 +232,13 @@ export class ScoreScene extends Phaser.Scene {
     this.tweens.add({ targets: g, scaleY: 1, y: 0, duration: 600, delay: 300, ease: 'Cubic.Out' });
   }
 
-  private challengeBox(): void {
-    const { score, start } = this.sd;
-    const target = start.target ?? 0;
-    const won = score > target;
-    const top = 640;
-    const g = this.add.graphics();
-    g.fillStyle(COLORS.night, 1).fillRoundedRect(80, top, 560, 96, 28);
-    g.lineStyle(3, won ? COLORS.primary : COLORS.pink, 1).strokeRoundedRect(81.5, top + 1.5, 557, 93, 26.5);
-    const name = start.fromName || '?';
-    ltext(this, 104, top + 32, won ? 'score.win' : 'score.lose', { name }, bodyStyle(24, HEX.text, '700')).setOrigin(0, 0.5);
-    this.add.text(104, top + 66, `${i18n.num(score)} ${won ? '>' : score === target ? '=' : '<'} ${i18n.num(target)}`, bodyStyle(20, HEX.muted, '500')).setOrigin(0, 0.5);
-    new UIButton(this, 640 - 16 - 100, top + 48, {
-      w: 200,
-      h: 68,
-      radius: 22,
-      shadowDepth: 6,
-      variant: 'primary',
-      labelKey: 'score.sendResult',
-      fontSize: 22,
-      onClick: () => void this.run(() => app.growth.sendResult(score, target, start.seed))
-    });
-  }
-
-  /** Post the score, then work out friend rank and who was just passed. */
-  private async loadSocial(): Promise<void> {
-    const { score, start, prevBest } = this.sd;
-    if (!app.fb.isReal) {
-      if (!start.tutorial) void app.growth.maybeShortcut(this.newBest);
-      return;
-    }
-    const before = await this.sd.friendsBefore;
-    await app.growth.postScore(score, start.mode === 'daily');
-    const after = await app.growth.friends();
+  private async leave(to: 'again' | 'menu' | 'leaderboard'): Promise<void> {
+    if (this.leaving) return;
+    this.leaving = true;
+    if (to !== 'leaderboard') await app.platform.showInterstitial();
     if (!this.scene.isActive()) return;
-
-    const me = after.find((r) => r.isMe);
-    if (after.length > 1 && me) this.rankRow(after, me);
-
-    // Friends whose score lies between my old best and this score: I just passed them.
-    if (start.mode !== 'challenge') {
-      const passed = before
-        .filter((r) => !r.isMe && r.score > prevBest && r.score < score)
-        .sort((a, b) => b.score - a.score)[0];
-      if (passed) this.beatBox(passed);
-    }
-    void app.growth.maybeShortcut(this.newBest);
-  }
-
-  private rankRow(rows: LeaderboardRow[], me: LeaderboardRow): void {
-    const y = 566;
-    const top3 = rows.filter((r) => !r.isMe).slice(0, 3);
-    const c = this.add.container(0, 0).setAlpha(0);
-    const avW = 52 + (top3.length - 1) * 38;
-    const label = ltext(this, 0, y, 'score.rank', { rank: me.rank, total: rows.length }, bodyStyle(24, HEX.text, '600')).setOrigin(0, 0.5);
-    const total = avW + 16 + label.width;
-    const x0 = 360 - total / 2;
-    top3.forEach((r, i) => c.add(addAvatar(this, x0 + 26 + i * 38, y, r.photo, r.name, 52, '#13294B')));
-    label.setX(x0 + avW + 16);
-    c.add(label);
-    this.social.add(c);
-    this.tweens.add({ targets: c, alpha: 1, duration: 300 });
-  }
-
-  private beatBox(friend: LeaderboardRow): void {
-    const { score, start } = this.sd;
-    const top = 640;
-    const g = this.add.graphics();
-    g.fillStyle(COLORS.night, 1).fillRoundedRect(80, top, 560, 96, 28);
-    g.lineStyle(3, COLORS.green, 1).strokeRoundedRect(81.5, top + 1.5, 557, 93, 26.5);
-    // Full name: Vietnamese names start with the family name, so a "first word" would be wrong.
-    const name = friend.name;
-    const t = ltext(this, 104, top + 48, 'score.beat', { name }, bodyStyle(24, HEX.text, '700')).setOrigin(0, 0.5);
-    fitText(t, 290, 14);
-    const btn = new UIButton(this, 640 - 16 - 110, top + 48, {
-      w: 220,
-      h: 68,
-      radius: 22,
-      shadowDepth: 6,
-      variant: 'green',
-      labelKey: 'score.notify',
-      params: { name },
-      fontSize: 22,
-      onClick: () => void this.run(() => app.growth.notifyBeat(friend, score, start.seed))
-    });
-    const c = this.add.container(0, 0, [g, t, btn]).setAlpha(0);
-    this.social.add(c);
-    this.tweens.add({ targets: c, alpha: 1, duration: 300 });
-    app.sound.play('chime');
-  }
-
-  /** Run a Facebook action; outside Facebook, explain that it only works there. */
-  private async run(action: () => Promise<boolean>): Promise<void> {
-    if (!app.growth.available) {
-      toast(this, i18n.t('toast.fbOnly'));
-      return;
-    }
-    try {
-      if (await action()) toast(this, i18n.t('toast.sent'));
-    } catch (e) {
-      console.error(e);
-      toast(this, i18n.t('toast.error'));
-    }
+    if (to === 'again') this.scene.start('Game', { mode: 'normal', seed: freshSeed() } satisfies GameStart);
+    else if (to === 'menu') this.scene.start('Landing');
+    else this.scene.start('Leaderboard');
   }
 }

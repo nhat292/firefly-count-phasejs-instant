@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Firefly Count – Đếm Đom Đóm</title>
+  <title>Firefly Count</title>
   <style>
-    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #0B1D3A; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
-    #game { width: 100%; height: 100%; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #0B1D3A; overflow: hidden; touch-action: none;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    #game { position: fixed; inset: 0; }
+    #game canvas { display: block; }
   </style>
-  <!-- Facebook Instant Games SDK. Outside Facebook it is either blocked or not initialised; the game then runs with the local fallback. -->
-  <script src="https://connect.facebook.net/en_US/fbinstant.8.0.js"></script>
 </head>
-<body>
+<body oncontextmenu="return false">
   <div id="game"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>

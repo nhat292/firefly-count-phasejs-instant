@@ -1,93 +1,100 @@
 # Firefly Count (Đếm Đom Đóm)
 
-A Facebook Instant Game built with **Phaser 4** + TypeScript + Vite.
+An HTML5 game for **Playgama** (Bridge SDK), built with **Phaser 4**, TypeScript and Vite.
+It reaches Facebook and other portals through Playgama's distribution; there is no own backend.
 
 Fireflies in 2–3 colours drift and blink for a moment, then go dark. Say how many of each colour you saw.
 10 rounds per game; later rounds have more fireflies, a third colour and less time.
 
-- **Scoring** per colour: exact +100, off by 1 +50, off by 2 +20. Answer within 3 s → ×1.5.
-- **Difficulty**: round 1 = 3–6 fireflies, 2 colours, 3.0 s → round 10 = 12–20 fireflies, 3 colours, 1.2 s.
-- **Modes**: normal, daily challenge (same seed for everyone each UTC day, one scored run per day, streak),
-  friend challenge (same seed as the friend, beat their score).
-- **Rewarded ad**: "Replay the fireflies" once per game, normal mode only.
-- **Languages**: Vietnamese and English (auto from the Facebook locale, switchable in Settings).
+- **Scoring** per colour: exact +100, off by 1 +50, off by 2 +20. Answer within 3 s → ×1.5. 1 coin per 100 points.
+- **Daily challenge**: the same fireflies for everyone each UTC day (seed `hash32('g01-' + date)`, date from
+  Bridge server time), one scored run per day, streak.
+- **Daily reward** (Bridge `dailyRewards`): days 1–6 give coins, day 7 the rare *Moon moth* skin. "Watch ad: ×2" doubles it.
+- **Skins**: Classic (free), Lantern (200 coins), Star (300 coins), Moon moth (day-7 reward). Cosmetic only: the three
+  colours never change.
+- **Rewarded ad**: "Watch ad: replay fireflies" once per game, normal mode only. **Interstitial** only when leaving the
+  results screen, at least 60 s apart.
+- **Languages**: English (default) and Vietnamese, from `bridge.platform.language` at start; the switch in Settings
+  applies to the session only.
+- **Layout**: portrait 720×1280, landscape 1280×720 and square 1000×1000 frames, chosen from the screen shape; the
+  background always covers the whole screen. Rotating mid-round keeps the round going.
+- **Controls** follow `bridge.device.type`. Mobile: touch. Desktop: mouse plus keyboard — digits type a count (two digits
+  within 0.6 s make 10–20), Tab / Shift+Tab or ←/→ change colour, ↑/↓ or +/− adjust, Backspace clears, Enter confirms,
+  **P** pauses.
 
 ## Run
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
-npm test           # unit tests (scoring, difficulty, round generator, RNG, i18n)
+npm run dev        # http://localhost:5173 (Bridge runs in its mock mode)
+npm test           # scoring, difficulty, round generator, RNG, storage, layout, i18n
 npm run build      # type-check + production build into dist/
-npm run zip        # dist/ → firefly-count.zip for Facebook Web Hosting (pure Node, works on Windows too)
+npm run zip        # dist/ → firefly-count.zip for the Playgama Developer Console
 ```
 
-Outside Facebook the game runs with a local fallback: progress is kept in `localStorage`, leaderboards
-are empty and the share/challenge/invite/ad buttons say they only work on Facebook. Nothing is faked.
-In dev builds, `?seed=123&score=900&from=Nam` opens the game as if from a friend's challenge, and `?local=1`
-forces the local fallback.
+Dev-only URL flags (stripped from production builds, Playgama rule 1.2.7): `?features=all` shows every optional
+button (share, invite, community, add to home, more games, ads, in-game leaderboard), `?device=desktop|mobile`
+forces the control scheme, `?cover=1` draws the store cover.
 
-## Facebook data
+Other scripts: `npm run locales` regenerates `src/locales/*.json` from `scripts/locales.mjs`; `npm run audio`
+re-renders `public/audio/*` (needs ffmpeg and Playwright); `npm run media` captures the store media into `media/`
+while `npm run dev` is running (needs Playwright).
 
-All player and social data comes from the Instant Games SDK (`fbinstant.8.0.js`); there is no backend or database.
+## Playgama Bridge
 
-| Feature | API |
+`@playgama/bridge` is bundled by its Vite plugin in `local` mode: `playgama-bridge.js` ships inside the build, nothing
+loads from a CDN (rule 1.2.5). `src/platform/PlatformService.ts` is the only file that talks to Bridge; the UI shows a
+button only when the platform supports it.
+
+| Feature | Bridge API |
 | --- | --- |
-| Player name, photo, saved progress | `player.getName/getPhoto`, `player.getDataAsync/setDataAsync` |
-| Leaderboards | `getLeaderboardAsync` → `setScoreAsync`, `getConnectedPlayerEntriesAsync`, `getEntriesAsync`, `getPlayerEntryAsync` |
-| Share score | `shareAsync` with a 1200×627 image rendered on a canvas |
-| Challenge a friend / send result | `context.chooseAsync` or `context.createAsync(playerId)` → `updateAsync` (templates `challenge`, `result`) |
-| "You just passed X" | `context.createAsync` → `updateAsync` with `notification: 'PUSH'` (template `beat`), max 1 per chat per day |
-| Invite | `inviteAsync` |
-| Open from a challenge | `getEntryPointData()` → banner on the main screen |
-| Home-screen shortcut | `canCreateShortcutAsync` / `createShortcutAsync` (after game 2 or a new best, max once per 3 days) |
-| Rewarded video | `getRewardedVideoAsync(placement)` → `loadAsync` → `showAsync` |
+| Start, loading, ready | `initialize()`, `setGameLoadingProgress()`, `platform.sendMessage('game_ready')` |
+| Level events | `sendMessage('level_started' / 'level_completed' / 'level_paused' / 'level_resumed')` |
+| Language, device, pause, audio | `platform.language`, `device.type`, `PAUSE_STATE_CHANGED`, `AUDIO_STATE_CHANGED` |
+| Saved progress | `storage.get / set` (best, streak, settings, coins, skins…), saved after a game or a change, never per frame |
+| Daily seed | `platform.getServerTime()` (falls back to the device clock) |
+| Leaderboard | `leaderboards.setScore('main')`; `in_game`: `getEntries('main', {period: daily / permanent})` → Today / All time tabs and "#N today"; `native_popup`: `showNativePopup('main')`; otherwise hidden |
+| Ads | `showRewarded()` (reward only on state `rewarded`), `showInterstitial()` |
+| Social | `share('score')`, `inviteFriends('default')`, `joinCommunity()`, `addToHomeScreen()` — each only if `is…Supported` |
+| Daily reward | `dailyRewards.getRewards / getCurrentDay / getCurrentReward / claimCurrentReward` |
+| More games | `crossPromo.show()`, only when `platform.isExternalLinksAllowed` |
 
-Without a server, the inviter of a friend cannot be verified and rewarded; the invited player gets a welcome message.
+`public/playgama-bridge-config.json` (copied to the build root) holds the leaderboard, share/invite ids, daily rewards,
+cross-promo and ad settings.
 
-## Facebook dashboard checklist
+## Before publishing
 
-1. Create the app (category **Games**) and add the **Instant Games** product.
-2. Instant Games → Settings: orientation **Portrait**; name and description in Vietnamese and English.
-3. Leaderboards (integer, higher is better):
-   - `firefly_global`: not contextual, never resets
-   - `firefly_ctx`: **contextual** (the game calls `firefly_ctx.<contextID>`)
-   - `firefly_daily`: not contextual, **Reset Interval: Daily** (the "Today" tab and daily challenge)
-4. Custom update templates `challenge`, `beat`, `result` are declared in `public/fbapp-config.json`.
-5. Rewarded video: create a placement in Monetization Manager and build with
-   `VITE_FB_REWARDED_PLACEMENT=<placement id> npm run build`. Without it the ad button is hidden.
-6. `npm run build && npm run zip`, upload `firefly-count.zip` in Web Hosting, push to Testing, and test with
-   two real accounts (share, challenge, invite, "tell a friend", leaderboards, ads) on iOS, Android and web.
+1. In the Playgama Developer Console, create the game and a **SaaS leaderboard** with id `main` (higher is better),
+   then put its public token in `saas.publicToken` of `public/playgama-bridge-config.json` (now `<SET ME>`).
+   The Config Editor can edit the rest of that file.
+2. Optional: add games to `crossPromo.games`, and the Facebook page for "Community".
+3. `npm run build && npm run zip`, upload `firefly-count.zip`, run the **QA Tool** / "Test Game" and fix what it reports.
+4. Orientation: **both** (all three frames are supported). Languages: en, vi. Category: puzzle.
+5. Media from `media/`: covers 800×800, 1080×1920, 1920×1080; screenshots portrait and landscape; `share.png` 1200×627.
 
-## If the upload fails
+Store text (en):
 
-`npm run zip` already produces the layout Facebook expects and stops with an error otherwise:
-`index.html` and `fbapp-config.json` at the zip root, only files (no folder entries, no hidden files),
-names in lowercase letters, digits, dots and dashes, valid JSON config. Upload that zip as is; do not
-re-zip the `dist` folder by hand (zipping the folder itself puts `index.html` one level down).
-
-If Web Hosting still says "Bundle upload failed", open the failed row in Web Hosting for its detail
-message, or upload with the Graph API, which returns the exact error:
-
-```bash
-curl -X POST "https://graph-video.facebook.com/<APP_ID>/assets" -F "access_token=<APP_TOKEN>" -F "type=BUNDLE" -F "asset=@firefly-count.zip" -F "comment=build"
-```
+- **Title**: Firefly Count
+- **Description**: Fireflies in yellow, green and pink light up the bamboo night for a moment, then go dark. How many of
+  each colour did you see? Ten quick rounds, faster and busier each time. Beat your best, play the same daily challenge as
+  everyone else, collect coins and unlock new firefly skins.
+- **How to play**: Watch the fireflies while they glow. When they go dark, pick each colour and enter how many you saw
+  (tap the numbers, or type them on a keyboard), then Confirm. Exact counts score 100 per colour, close counts score less,
+  and answering within 3 seconds multiplies the round by 1.5.
 
 ## Project layout
 
 ```
 src/
-  main.ts               Phaser game config (720×1280, Scale.FIT), boot, pause handling
-  config.ts             palette, fonts, leaderboard names, ad placement
-  fb/                   IFB interface, FBInstantAdapter (real SDK), LocalAdapter (outside Facebook)
-  core/                 app services: storage, i18n, RNG, sound synth, ads, growth, share cards
-  logic/                pure game rules: difficulty, scoring, round generator (unit-tested)
-  art/                  SVG/canvas art ported from the design (fireflies, icons, background, logo, jar, hand)
-  ui/                   UIButton, AnswerPanel, TutorialOverlay, Avatar, Toast, theme helpers
-  scenes/               Preload, Landing, Game (+tutorial), Pause, Score, Leaderboard, Settings
-  locales/              vi.json, en.json (generated by scripts/locales.mjs)
-tests/                  vitest unit tests
+  platform/PlatformService.ts   all Bridge calls
+  core/      app services: storage (Bridge), i18n, sound (Phaser audio files), rng / daily seed, events
+  logic/     pure game rules: difficulty, round generator, scoring (unit-tested)
+  ui/        layout (frames), BaseScene, Popup, AnswerPanel, TutorialOverlay, buttons, chips, theme
+  scenes/    Preload, Landing, Game, Pause, Score, Leaderboard, Settings, DailyReward, Skins, HomePrompt, Cover (dev)
+  art/       SVG/Canvas art ported from the design (fireflies and skins, icons, background, jar, hand, logo)
+public/
+  playgama-bridge-config.json
+  audio/     sfx and music (.ogg + .mp3), rendered by scripts/render-audio.mjs
+scripts/     zip, locales, render-audio, media
+media/       store covers and screenshots
 ```
-
-Strings are edited in `scripts/locales.mjs`, then `node scripts/locales.mjs` regenerates both JSON files
-(the i18n test fails if vi and en keys or placeholders differ).

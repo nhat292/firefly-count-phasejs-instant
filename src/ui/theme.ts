@@ -1,15 +1,16 @@
 import Phaser from 'phaser';
-import { COLORS, FONT, HEX } from '../config';
+import { COLORS, FONT, HEX, type SkinId } from '../config';
 import { i18n, type Params } from '../core/i18n';
+import { textResolution } from './layout';
 
 export type TextStyle = Phaser.Types.GameObjects.Text.TextStyle;
 
 export function titleStyle(size: number, color = HEX.text, extra: TextStyle = {}): TextStyle {
-  return { fontFamily: FONT.title, fontSize: `${size}px`, fontStyle: '800', color, ...extra };
+  return { fontFamily: FONT.title, fontSize: `${size}px`, fontStyle: '800', color, resolution: textResolution(), ...extra };
 }
 
 export function bodyStyle(size: number, color = HEX.text, weight = '700', extra: TextStyle = {}): TextStyle {
-  return { fontFamily: FONT.body, fontSize: `${size}px`, fontStyle: weight, color, ...extra };
+  return { fontFamily: FONT.body, fontSize: `${size}px`, fontStyle: weight, color, resolution: textResolution(), ...extra };
 }
 
 /** Big score numbers: Baloo 2 with a thick dark outline (paint-order stroke fill). */
@@ -48,16 +49,14 @@ export function panel(g: Phaser.GameObjects.Graphics, x: number, y: number, w: n
   return g;
 }
 
-/** Full-screen dim layer that also swallows input. */
-export function dimmer(scene: Phaser.Scene, alpha = 0.6): Phaser.GameObjects.Rectangle {
-  return scene.add.rectangle(360, 640, 720, 1280, 0x000000, alpha).setInteractive();
-}
-
 /** Icon texture key; icons are preloaded in light (#F1FAEE) and dark (#0B1D3A) versions. */
 export function iconKey(glyph: string, dark = false): string {
   return `ic:${glyph}:${dark ? 'd' : 'l'}`;
 }
 
-export function fireflyKey(color: number, on = true): string {
-  return `ff:${color}:${on ? 'on' : 'off'}`;
+/** The skin in use; set from the player's data at start and when they pick another. */
+export const look = { skin: 'classic' as SkinId };
+
+export function fireflyKey(color: number, on = true, skin: SkinId = look.skin): string {
+  return `ff:${skin}:${color}:${on ? 'on' : 'off'}`;
 }

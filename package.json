@@ -3,17 +3,21 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Firefly Count (Đếm Đom Đóm) — Facebook Instant Game built with Phaser 4",
+  "description": "Firefly Count (Đếm Đom Đóm) — HTML5 game for Playgama, built with Phaser 4",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "zip": "node scripts/zip.mjs"
+    "zip": "node scripts/zip.mjs",
+    "locales": "node scripts/locales.mjs",
+    "audio": "node scripts/render-audio.mjs",
+    "media": "node scripts/media.mjs"
   },
   "dependencies": {
     "@fontsource/baloo-2": "^5.3.1",
     "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@playgama/bridge": "^2.5.1",
     "phaser": "^4.2.1"
   },
   "devDependencies": {

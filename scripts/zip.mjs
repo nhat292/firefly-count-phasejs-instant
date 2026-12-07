@@ -1,5 +1,5 @@
-// Package dist/ for Facebook Instant Games > Web Hosting.
-// Pure Node (no `zip` binary): a flat list of files, index.html and fbapp-config.json at the root,
+// Package dist/ for upload to the Playgama Developer Console.
+// Pure Node (no `zip` binary): a flat list of files, index.html and playgama-bridge-config.json at the root,
 // no directory entries, no hidden files, forward-slash paths. Then the archive is checked.
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
@@ -7,7 +7,7 @@ import { unzipSync, zipSync } from 'fflate';
 
 const dist = resolve('dist');
 const out = resolve('firefly-count.zip');
-const ROOT_FILES = ['index.html', 'fbapp-config.json'];
+const ROOT_FILES = ['index.html', 'playgama-bridge-config.json', 'playgama-bridge.js'];
 const SAFE_NAME = /^[a-z0-9][a-z0-9.-]*(\/[a-z0-9][a-z0-9.-]*)*$/;
 
 function fail(msg) {
@@ -17,9 +17,16 @@ function fail(msg) {
 
 for (const f of ROOT_FILES) if (!existsSync(join(dist, f))) fail(`dist/${f} is missing: run "npm run build" first.`);
 try {
-  JSON.parse(readFileSync(join(dist, 'fbapp-config.json'), 'utf8'));
+  JSON.parse(readFileSync(join(dist, 'playgama-bridge-config.json'), 'utf8'));
 } catch (e) {
-  fail(`dist/fbapp-config.json is not valid JSON: ${e.message}`);
+  fail(`dist/playgama-bridge-config.json is not valid JSON: ${e.message}`);
+}
+
+// Playgama rule 1.2.5: no external resources. Only Bridge's own runtime may name outside hosts.
+for (const f of walk(dist).filter((p) => /\.(html|js|css|json)$/.test(p) && !p.endsWith('playgama-bridge.js'))) {
+  const text = readFileSync(f, 'utf8');
+  const hit = text.match(/(?:src|href)\s*=\s*["']https?:\/\/[^"']+|url\(\s*["']?https?:\/\/[^)"']+|@import\s+["']https?:/);
+  if (hit) fail(`external resource in ${relative(dist, f)}: ${hit[0]}`);
 }
 
 function walk(dir) {
@@ -54,4 +61,4 @@ for (const f of ROOT_FILES) if (!back.includes(f)) fail(`${f} is not at the zip 
 
 const mb = statSync(out).size / 1024 / 1024;
 console.log(back.map((n) => `  ${n}`).join('\n'));
-console.log(`firefly-count.zip: ${back.length} files, ${mb.toFixed(2)} MB${mb > 5 ? '  ⚠ over the 5 MB initial download recommendation' : ''}`);
+console.log(`firefly-count.zip: ${back.length} files, ${mb.toFixed(2)} MB${mb > 20 ? '  ⚠ large for a first load' : ''}`);

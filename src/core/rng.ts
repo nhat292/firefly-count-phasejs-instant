@@ -1,6 +1,6 @@
 /**
  * Deterministic random numbers. Every random choice in gameplay comes from an Rng built from the
- * round seed, so the same seed always produces the same fireflies (daily challenge, friend challenge).
+ * round seed, so the same seed always produces the same fireflies (daily challenge).
  */
 
 export interface Rng {
@@ -62,12 +62,12 @@ export function prevUtcDate(date: string): string {
   return utcDate(d);
 }
 
-/** Same seed for every player on the same UTC day. */
-export function dailySeed(date: string = utcDate()): number {
-  return hash32(`firefly-${date}`);
+/** Same seed for every player on the same UTC day (date from the platform's server time). */
+export function dailySeed(date: string = utcDate(), gid = 'g01'): number {
+  return hash32(`${gid}-${date}`);
 }
 
-/** A fresh seed for a normal game; kept within 31 bits so it survives JSON and FB payloads. */
+/** A fresh seed for a normal game; kept within 31 bits so it survives JSON. */
 export function freshSeed(): number {
   return (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) & 0x7fffffff;
 }

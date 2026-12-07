@@ -20,7 +20,9 @@ export function loadImage(src: string, crossOrigin = false): Promise<HTMLImageEl
 
 // ─── Firefly (Component / Firefly, 48×48) ───────────────────────────────────────
 
-function fireflyInner(color: string, on: boolean, id: string): string {
+export type SkinShape = 'classic' | 'lantern' | 'star' | 'moth';
+
+function fireflyInner(color: string, on: boolean, id: string, skin: SkinShape = 'classic'): string {
   const tail = on ? color : '#3B4C6E';
   const wingOp = on ? 0.6 : 0.28;
   const shineOp = on ? 0.75 : 0.12;
@@ -32,19 +34,40 @@ function fireflyInner(color: string, on: boolean, id: string): string {
        </radialGradient></defs>
        <circle cx="24" cy="24" r="24" fill="url(#g${id})"/>`
     : '';
-  return `${glow}
-    <ellipse cx="17" cy="20" rx="7" ry="10.5" transform="rotate(-30 17 20)" fill="#F1FAEE" fill-opacity="${wingOp}"/>
-    <ellipse cx="31" cy="20" rx="7" ry="10.5" transform="rotate(30 31 20)" fill="#F1FAEE" fill-opacity="${wingOp}"/>
+  const wings =
+    skin === 'moth'
+      ? `<path d="M22 17C14 6 4 7 4.5 15c.4 6 7 9 15.5 8.5z" fill="#CFF5E7" fill-opacity="${wingOp + 0.1}"/>
+         <path d="M26 17c8-11 18-10 17.5-2-.4 6-7 9-15.5 8.5z" fill="#CFF5E7" fill-opacity="${wingOp + 0.1}"/>
+         <path d="M21 24c-6 4-9 11-12 19 6-3 10-9 13-15z" fill="#CFF5E7" fill-opacity="${wingOp}"/>
+         <path d="M27 24c6 4 9 11 12 19-6-3-10-9-13-15z" fill="#CFF5E7" fill-opacity="${wingOp}"/>
+         <circle cx="11" cy="14" r="2.2" fill="${tail}" fill-opacity="0.9"/><circle cx="37" cy="14" r="2.2" fill="${tail}" fill-opacity="0.9"/>`
+      : `<ellipse cx="17" cy="20" rx="7" ry="10.5" transform="rotate(-30 17 20)" fill="#F1FAEE" fill-opacity="${wingOp}"/>
+         <ellipse cx="31" cy="20" rx="7" ry="10.5" transform="rotate(30 31 20)" fill="#F1FAEE" fill-opacity="${wingOp}"/>`;
+  let body: string;
+  if (skin === 'lantern') {
+    body = `<rect x="18" y="24.5" width="12" height="3" rx="1.2" fill="#C98B5B"/>
+      <rect x="17.4" y="26.5" width="13.2" height="13" rx="4.5" fill="${tail}"/>
+      <path d="M21 27v12M24 27v12.4M27 27v12" stroke="#0B1D3A" stroke-opacity="0.28" stroke-width="1.1"/>
+      <rect x="18" y="38.5" width="12" height="2.6" rx="1.2" fill="#C98B5B"/>
+      <path d="M24 41.1v3" stroke="#C98B5B" stroke-width="1.4" stroke-linecap="round"/>
+      <ellipse cx="21.2" cy="30" rx="1.6" ry="2.4" fill="#FFFFFF" fill-opacity="${shineOp}"/>`;
+  } else if (skin === 'star') {
+    body = `<path d="M24 22.5l2.9 5.6 6.2 1-4.5 4.3 1.1 6.2L24 36.7l-5.7 2.9 1.1-6.2-4.5-4.3 6.2-1z" fill="${tail}" stroke="${tail}" stroke-width="1.6" stroke-linejoin="round"/>
+      <circle cx="22.2" cy="29.4" r="1.8" fill="#FFFFFF" fill-opacity="${shineOp}"/>`;
+  } else {
+    body = `<ellipse cx="24" cy="31.5" rx="6.4" ry="8" fill="${tail}"/>
+      <ellipse cx="22.2" cy="29" rx="2.1" ry="2.8" fill="#FFFFFF" fill-opacity="${shineOp}"/>`;
+  }
+  return `${glow}${wings}
     <path d="M22.6 10.5 19.8 6.2M25.4 10.5 28.2 6.2" stroke="#24375A" stroke-width="1.6" stroke-linecap="round" fill="none"/>
     <ellipse cx="24" cy="21.5" rx="4.6" ry="7.5" fill="#24375A"/>
     <circle cx="24" cy="13.2" r="3.8" fill="#24375A"/>
-    <ellipse cx="24" cy="31.5" rx="6.4" ry="8" fill="${tail}"/>
-    <ellipse cx="22.2" cy="29" rx="2.1" ry="2.8" fill="#FFFFFF" fill-opacity="${shineOp}"/>`;
+    ${body}`;
 }
 
 let uid = 0;
-export function fireflySvg(color: string, on: boolean, size = 96): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 48 48">${fireflyInner(color, on, String(uid++))}</svg>`;
+export function fireflySvg(color: string, on: boolean, size = 96, skin: SkinShape = 'classic'): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 48 48">${fireflyInner(color, on, String(uid++), skin)}</svg>`;
 }
 
 /** A firefly nested inside another SVG at (x, y) with a given size. */
@@ -68,7 +91,17 @@ export const GLYPHS = {
   'sound-on': [spk, 'M16 9a4.5 4.5 0 0 1 0 6', 'M18.8 6.2a8.5 8.5 0 0 1 0 11.6'],
   'sound-off': [spk, 'M16 9.5l5 5', 'M21 9.5l-5 5'],
   share: ['M12 3.5v11', 'M7.5 8 12 3.5 16.5 8', 'M5 13.5v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5'],
-  challenge: ['M13.5 2.5 5 13.5h6.5l-1 8 8.5-11h-6.5z'],
+  bolt: ['M13.5 2.5 5 13.5h6.5l-1 8 8.5-11h-6.5z'],
+  coin: [circ(12, 12, 8.5), circ(12, 12, 4.5)],
+  globe: [circ(12, 12, 9), 'M3 12h18', 'M12 3c-3.2 3.2-3.2 14.8 0 18', 'M12 3c3.2 3.2 3.2 14.8 0 18'],
+  community: [circ(8.5, 8.5, 3.2), 'M2.5 19.5a6 6 0 0 1 12 0', circ(16.5, 9, 2.6), 'M15.5 14.2a5 5 0 0 1 6 5.3'],
+  'add-home': [rrect(6, 2.5, 12, 19, 2.5), 'M12 8.5v6', 'M9 11.5h6', 'M10.5 18.5h3'],
+  'more-games': [rrect(3.5, 3.5, 7, 7, 1.8), rrect(13.5, 3.5, 7, 7, 1.8), rrect(3.5, 13.5, 7, 7, 1.8), 'M17 13.5v7', 'M13.5 17h7'],
+  keyboard: [rrect(2.5, 6, 19, 12, 2.5), 'M6.5 10h.01', 'M10 10h.01', 'M14 10h.01', 'M17.5 10h.01', 'M8 14h8'],
+  mouse: [rrect(7, 2.5, 10, 19, 5), 'M12 6.5v3.5'],
+  avatar: [circ(12, 8.5, 3.8), 'M4.5 20a7.5 7.5 0 0 1 15 0'],
+  lock: [rrect(5, 10.5, 14, 10, 2.5), 'M8 10.5V8a4 4 0 0 1 8 0v2.5'],
+  firefly: [circ(12, 6.5, 2), 'M12 8.5v3', 'M8 9.5c-3-1.5-5 .5-4 3s4 2 6-.5', 'M16 9.5c3-1.5 5 .5 4 3s-4 2-6-.5', circ(12, 15.5, 4)],
   invite: [circ(9.5, 8, 3.8), 'M2.5 20.5a7 7 0 0 1 14 0', 'M19.5 8v6', 'M16.5 11h6'],
   leaderboard: ['M9 20.5V9.5h6v11', 'M3 20.5v-6h6', 'M15 20.5v-8.5h6v8.5', 'M2 20.5h20'],
   calendar: [rrect(3.5, 5, 17, 15.5, 2.5), 'M3.5 10h17', 'M8 3v4', 'M16 3v4'],
@@ -76,7 +109,7 @@ export const GLYPHS = {
   crown: ['M3.5 8l4.5 4.2L12 5l4 7.2L20.5 8l-2 11h-13z'],
   gift: [rrect(3, 8, 18, 4.5, 1), 'M5 12.5v8h14v-8', 'M12 8v12.5', 'M12 8C10 4 6 4.2 6.5 6.6 6.9 8.3 12 8 12 8z', 'M12 8c2-4 6-3.8 5.5-1.4C17.1 8.3 12 8 12 8z'],
   info: [circ(12, 12, 8.5), 'M12 11v5.5', 'M12 7.8v.2'],
-  settings: ['M4 6.5h9', 'M17 6.5h3', 'M4 12h3', 'M11 12h9', 'M4 17.5h11', 'M19 17.5h1', circ(15, 6.5, 2), circ(9, 12, 2), circ(17, 17.5, 2)],
+  settings: [circ(12, 12, 6.2), circ(12, 12, 2.6), 'M18.20 12.00L21.00 12.00', 'M16.38 16.38L18.36 18.36', 'M12.00 18.20L12.00 21.00', 'M7.62 16.38L5.64 18.36', 'M5.80 12.00L3.00 12.00', 'M7.62 7.62L5.64 5.64', 'M12.00 5.80L12.00 3.00', 'M16.38 7.62L18.36 5.64'],
   video: [rrect(3, 6, 12.5, 12, 2.5), 'M15.5 10.2 21 7v10l-5.5-3.2z'],
   check: ['M4.5 12.5l5 5 10-11'],
   minus: ['M5 12h14'],
@@ -124,10 +157,13 @@ export function jarSvg(scale = 2): string {
   </svg>`;
 }
 
-// ─── Up arrow used on the "beat" share card ────────────────────────────────────
+// ─── Desktop hint sprites (G01/Sprite/hint-keyboard, hint-mouse, 96×96) ────────
 
-export function arrowUpSvg(): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="200" viewBox="0 0 120 200"><path d="M60 190V40" stroke="#06D6A0" stroke-width="22" stroke-linecap="round"/><path d="M18 78 60 30l42 48" stroke="#06D6A0" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+export function hintSvg(glyph: Glyph, size = 192): string {
+  const paths = GLYPHS[glyph].map((d) => `<path d="${d}"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 96 96">
+    <rect x="0" y="4" width="96" height="92" rx="28" fill="#A9B8D0"/><rect width="96" height="90" rx="28" fill="#F1FAEE"/>
+    <g transform="translate(18 15) scale(2.5)" fill="none" stroke="#0B1D3A" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">${paths}</g></svg>`;
 }
 
 // ─── Night background (G01/Sprite/bg-night) ────────────────────────────────────

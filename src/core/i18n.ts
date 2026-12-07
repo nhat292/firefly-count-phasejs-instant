@@ -2,26 +2,28 @@ import vi from '../locales/vi.json';
 import en from '../locales/en.json';
 import { Emitter } from './events';
 
-export type Lang = 'vi' | 'en';
-export const LANGS: Lang[] = ['vi', 'en'];
+export type Lang = 'en' | 'vi';
+export const LANGS: Lang[] = ['en', 'vi'];
 type Dict = Record<string, string>;
-const DICTS: Record<Lang, Dict> = { vi, en };
+const DICTS: Record<Lang, Dict> = { en, vi };
 
 export type Params = Record<string, string | number>;
 
-/** Map a Facebook locale such as 'vi_VN' or 'en_US' to a supported language. */
-export function langFromLocale(locale: string | null | undefined): Lang | null {
-  if (!locale) return null;
-  const code = locale.toLowerCase().split(/[_-]/)[0];
-  return (LANGS as string[]).includes(code) ? (code as Lang) : null;
+/** Map a platform language code ('vi', 'vi-VN', 'en_US', …) to a supported language; English otherwise. */
+export function langFromPlatform(code: string | null | undefined): Lang {
+  const c = (code ?? '').toLowerCase().split(/[_-]/)[0];
+  return c === 'vi' ? 'vi' : 'en';
 }
 
+/**
+ * English is the default and fallback. The language comes from the platform at start (Playgama 3.4);
+ * the switch in Settings only changes it for this session.
+ */
 export class I18n extends Emitter {
   lang: Lang = 'en';
 
-  /** Order: language the player chose → Facebook locale → English. */
-  init(saved: string | null | undefined, fbLocale: string | null | undefined): void {
-    this.lang = (LANGS as string[]).includes(saved ?? '') ? (saved as Lang) : langFromLocale(fbLocale) ?? 'en';
+  init(platformLanguage: string | null | undefined): void {
+    this.lang = langFromPlatform(platformLanguage);
   }
 
   setLang(lang: Lang): void {
@@ -46,20 +48,6 @@ export class I18n extends Emitter {
       if (v === undefined) return m;
       return typeof v === 'number' ? this.num(v) : v;
     });
-  }
-
-  /** The same key in every language, for Facebook's { default, localizations } text payloads. */
-  localized(key: string, params: Params = {}): { default: string; localizations: Record<string, string> } {
-    const current = this.lang;
-    const out: Record<string, string> = {};
-    for (const [lang, locale] of [['vi', 'vi_VN'], ['en', 'en_US']] as const) {
-      this.lang = lang;
-      out[locale] = this.t(key, params);
-    }
-    this.lang = 'en';
-    const def = this.t(key, params);
-    this.lang = current;
-    return { default: def, localizations: out };
   }
 }
 

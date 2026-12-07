@@ -1,0 +1,363 @@
+import bridge, { EVENT_NAME, INTERSTITIAL_STATE, LEADERBOARD_PERIOD, LEADERBOARD_TYPE, REWARDED_STATE } from '@playgama/bridge';
+import type { LeaderboardType } from '@playgama/bridge';
+import { GAME } from '../config';
+import { Emitter } from '../core/events';
+
+export type DeviceKind = 'mobile' | 'desktop';
+export type Period = 'daily' | 'permanent';
+
+/** What the current platform supports; the UI shows or hides buttons from this. */
+export interface Features {
+  share: boolean;
+  invite: boolean;
+  community: boolean;
+  addToHome: boolean;
+  rewarded: boolean;
+  interstitial: boolean;
+  /** "More games" (cross-promo), only where external links are allowed. */
+  crossPromo: boolean;
+  dailyRewards: boolean;
+  leaderboard: LeaderboardType;
+}
+
+export interface LeaderboardRow {
+  id: string;
+  name: string;
+  score: number;
+  rank: number;
+  photo: string | null;
+  isMe: boolean;
+}
+
+/** Lifecycle messages Playgama asks for (Kỹ thuật Phaser: "Các bước bắt buộc của Bridge"). */
+export type LevelMessage = 'level_started' | 'level_completed' | 'level_failed' | 'level_paused' | 'level_resumed';
+
+const NONE: Features = {
+  share: false,
+  invite: false,
+  community: false,
+  addToHome: false,
+  rewarded: false,
+  interstitial: false,
+  crossPromo: false,
+  dailyRewards: false,
+  leaderboard: LEADERBOARD_TYPE.NOT_AVAILABLE
+};
+
+/**
+ * The only place that talks to Playgama Bridge. Game code calls this service and checks
+ * `features` before showing a button. Every call is safe when the platform says no or fails:
+ * the game always carries on.
+ *
+ * Events: 'pause' (boolean), 'audio' (boolean: platform allows sound).
+ */
+export class PlatformService extends Emitter {
+  features: Features = { ...NONE };
+  ready = false;
+  private lastInterstitial = 0;
+  private readySent = false;
+
+  async init(): Promise<void> {
+    try {
+      await bridge.initialize();
+      this.ready = true;
+    } catch (e) {
+      console.error('[platform] bridge.initialize failed', e);
+      return;
+    }
+    const s = bridge.social;
+    const ad = bridge.advertisement;
+    let dailyRewards = false;
+    try {
+      dailyRewards = (await bridge.dailyRewards.getRewards()).length > 0;
+    } catch {
+      dailyRewards = false;
+    }
+    let crossPromo = false;
+    if (bridge.platform.isExternalLinksAllowed) {
+      try {
+        crossPromo = (await bridge.crossPromo.getGames()).length > 0;
+      } catch {
+        crossPromo = false;
+      }
+    }
+    this.features = {
+      share: s.isShareSupported,
+      invite: s.isInviteFriendsSupported,
+      community: s.isJoinCommunitySupported,
+      addToHome: s.isAddToHomeScreenSupported,
+      rewarded: ad.isRewardedSupported,
+      interstitial: ad.isInterstitialSupported,
+      crossPromo,
+      dailyRewards,
+      leaderboard: bridge.leaderboards.type
+    };
+    try {
+      ad.setMinimumDelayBetweenInterstitial(GAME.interstitialGapMs / 1000);
+    } catch {
+      /* not supported here */
+    }
+
+    // Dev only: ?features=all shows every optional button so the UI can be checked locally.
+    if (import.meta.env.DEV && new URLSearchParams(location.search).get('features') === 'all') {
+      this.features = {
+        share: true,
+        invite: true,
+        community: true,
+        addToHome: true,
+        rewarded: true,
+        interstitial: true,
+        crossPromo: true,
+        dailyRewards,
+        leaderboard: LEADERBOARD_TYPE.IN_GAME
+      };
+    }
+
+    bridge.platform.on(EVENT_NAME.PAUSE_STATE_CHANGED, (paused: unknown) => this.emit('pause', !!paused));
+    bridge.platform.on(EVENT_NAME.AUDIO_STATE_CHANGED, (enabled: unknown) => this.emit('audio', !!enabled));
+    console.info('[platform]', bridge.platform.id, this.deviceKind, this.features);
+  }
+
+  get id(): string {
+    return this.ready ? bridge.platform.id : 'none';
+  }
+
+  /** Platform language code, e.g. 'vi', 'en'. */
+  get language(): string {
+    return this.ready ? bridge.platform.language || 'en' : navigator.language || 'en';
+  }
+
+  /** Controls follow the device type, not the screen width (tablets play like phones). */
+  get deviceKind(): DeviceKind {
+    if (import.meta.env.DEV) {
+      const forced = new URLSearchParams(location.search).get('device');
+      if (forced === 'desktop' || forced === 'mobile') return forced;
+    }
+    if (!this.ready) return matchMedia('(pointer: coarse)').matches ? 'mobile' : 'desktop';
+    return bridge.device.type === 'desktop' || bridge.device.type === 'tv' ? 'desktop' : 'mobile';
+  }
+
+  get isAudioEnabled(): boolean {
+    return this.ready ? bridge.platform.isAudioEnabled : true;
+  }
+
+  get isPaused(): boolean {
+    return this.ready ? bridge.platform.isPaused : false;
+  }
+
+  get playerId(): string | null {
+    return this.ready ? bridge.player.id : null;
+  }
+
+  // ─── Loading and lifecycle ────────────────────────────────────────────────
+
+  setLoadingProgress(percent: number): void {
+    if (!this.ready) return;
+    try {
+      bridge.setGameLoadingProgress(Math.round(percent));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** Call once, when the first playable frame (Landing) is on screen. */
+  gameReady(): void {
+    if (this.readySent || !this.ready) return;
+    this.readySent = true;
+    void bridge.platform.sendMessage('game_ready').catch(() => undefined);
+  }
+
+  level(message: LevelMessage): void {
+    if (!this.ready) return;
+    void bridge.platform.sendMessage(message).catch(() => undefined);
+  }
+
+  /** Server time in ms (for the daily seed), falling back to the device clock. */
+  async now(): Promise<number> {
+    if (!this.ready) return Date.now();
+    try {
+      const t = Number(await bridge.platform.getServerTime());
+      return Number.isFinite(t) && t > 0 ? t : Date.now();
+    } catch {
+      return Date.now();
+    }
+  }
+
+  // ─── Storage (Playgama 3.2.1: never localStorage directly) ────────────────
+
+  async load(keys: string[]): Promise<Record<string, unknown>> {
+    if (!this.ready) return {};
+    try {
+      const values = (await bridge.storage.get(keys, true)) as unknown[];
+      const out: Record<string, unknown> = {};
+      keys.forEach((k, i) => {
+        const v = Array.isArray(values) ? values[i] : undefined;
+        if (v !== null && v !== undefined && v !== '') out[k] = v;
+      });
+      return out;
+    } catch (e) {
+      console.warn('[platform] storage.get failed', e);
+      return {};
+    }
+  }
+
+  async save(data: Record<string, unknown>): Promise<void> {
+    if (!this.ready) return;
+    const keys = Object.keys(data);
+    await bridge.storage.set(keys, keys.map((k) => data[k]));
+  }
+
+  // ─── Leaderboards ────────────────────────────────────────────────────────
+
+  async setScore(score: number): Promise<void> {
+    const type = this.features.leaderboard;
+    if (!this.ready || type === LEADERBOARD_TYPE.NOT_AVAILABLE) return;
+    try {
+      await bridge.leaderboards.setScore(GAME.leaderboard, score);
+    } catch (e) {
+      console.warn('[platform] setScore failed', e);
+    }
+  }
+
+  async entries(period: Period): Promise<LeaderboardRow[]> {
+    if (!this.ready || this.features.leaderboard !== LEADERBOARD_TYPE.IN_GAME) return [];
+    try {
+      const rows = await bridge.leaderboards.getEntries(GAME.leaderboard, {
+        period: period === 'daily' ? LEADERBOARD_PERIOD.DAILY : LEADERBOARD_PERIOD.PERMANENT
+      });
+      const me = this.playerId;
+      return rows.map((r) => ({
+        id: String(r.id),
+        name: r.name || '',
+        score: Number(r.score) || 0,
+        rank: Number(r.rank) || 0,
+        photo: r.photo || null,
+        isMe: me !== null && String(r.id) === String(me)
+      }));
+    } catch (e) {
+      console.warn('[platform] getEntries failed', e);
+      return [];
+    }
+  }
+
+  showNativeLeaderboard(): void {
+    if (!this.ready) return;
+    void bridge.leaderboards.showNativePopup(GAME.leaderboard).catch(() => undefined);
+  }
+
+  // ─── Ads ─────────────────────────────────────────────────────────────────
+
+  /**
+   * At a natural break only (leaving the Score screen), never during play. Capped by our own
+   * 60 s gap as well as Bridge's. Resolves when the ad is closed, failed or not shown.
+   */
+  showInterstitial(): Promise<void> {
+    if (!this.ready || !this.features.interstitial) return Promise.resolve();
+    const now = Date.now();
+    if (now - this.lastInterstitial < GAME.interstitialGapMs) return Promise.resolve();
+    this.lastInterstitial = now;
+    return new Promise((resolve) => {
+      const ad = bridge.advertisement;
+      let opened = false;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        ad.off(EVENT_NAME.INTERSTITIAL_STATE_CHANGED, onState);
+        resolve();
+      };
+      const onState = (state: unknown) => {
+        if (state === INTERSTITIAL_STATE.OPENED) opened = true;
+        else if (state === INTERSTITIAL_STATE.CLOSED || state === INTERSTITIAL_STATE.FAILED) finish();
+      };
+      ad.on(EVENT_NAME.INTERSTITIAL_STATE_CHANGED, onState);
+      // If nothing opens within 4 s (no fill, blocked), carry on.
+      setTimeout(() => {
+        if (!opened) finish();
+      }, 4000);
+      try {
+        ad.showInterstitial();
+      } catch (e) {
+        console.warn('[platform] interstitial failed', e);
+        finish();
+      }
+    });
+  }
+
+  /** Resolves true only when the platform reports the reward; closed or failed gives nothing. */
+  showRewarded(): Promise<boolean> {
+    if (!this.ready || !this.features.rewarded) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      let rewarded = false;
+      let done = false;
+      const ad = bridge.advertisement;
+      const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        ad.off(EVENT_NAME.REWARDED_STATE_CHANGED, onState);
+        resolve(ok);
+      };
+      const onState = (state: unknown) => {
+        if (state === REWARDED_STATE.REWARDED) rewarded = true;
+        else if (state === REWARDED_STATE.CLOSED) finish(rewarded);
+        else if (state === REWARDED_STATE.FAILED) finish(false);
+      };
+      ad.on(EVENT_NAME.REWARDED_STATE_CHANGED, onState);
+      try {
+        ad.showRewarded();
+      } catch (e) {
+        console.warn('[platform] rewarded failed', e);
+        finish(false);
+      }
+    });
+  }
+
+  // ─── Social (only from a player's tap) ───────────────────────────────────
+
+  share(): Promise<unknown> {
+    return this.ready && this.features.share ? bridge.social.share('score') : Promise.resolve();
+  }
+
+  invite(): Promise<unknown> {
+    return this.ready && this.features.invite ? bridge.social.inviteFriends('default') : Promise.resolve();
+  }
+
+  joinCommunity(): Promise<unknown> {
+    return this.ready && this.features.community ? bridge.social.joinCommunity() : Promise.resolve();
+  }
+
+  addToHomeScreen(): Promise<unknown> {
+    return this.ready && this.features.addToHome ? bridge.social.addToHomeScreen() : Promise.resolve();
+  }
+
+  // ─── Daily rewards and cross-promo ───────────────────────────────────────
+
+  async rewardDay(): Promise<{ day: number; current: string | null; rewards: string[] }> {
+    if (!this.ready || !this.features.dailyRewards) return { day: 0, current: null, rewards: [] };
+    try {
+      const [rewards, day, current] = await Promise.all([
+        bridge.dailyRewards.getRewards(),
+        bridge.dailyRewards.getCurrentDay(),
+        bridge.dailyRewards.getCurrentReward()
+      ]);
+      return { day, current, rewards };
+    } catch (e) {
+      console.warn('[platform] dailyRewards failed', e);
+      return { day: 0, current: null, rewards: [] };
+    }
+  }
+
+  async claimReward(): Promise<boolean> {
+    if (!this.ready || !this.features.dailyRewards) return false;
+    try {
+      return await bridge.dailyRewards.claimCurrentReward();
+    } catch {
+      return false;
+    }
+  }
+
+  showMoreGames(): void {
+    if (!this.ready || !this.features.crossPromo) return;
+    void bridge.crossPromo.show().catch(() => undefined);
+  }
+}

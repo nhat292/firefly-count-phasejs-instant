@@ -1,25 +1,23 @@
-import Phaser from 'phaser';
-import { HEX } from '../config';
+import type Phaser from 'phaser';
 import { app } from '../core/app';
-import { dimmer, ltext, panel, titleStyle } from '../ui/theme';
+import { Popup } from '../ui/Popup';
 import { UIButton, type ButtonOptions } from '../ui/UIButton';
 
-/** Pause overlay over the Game scene. */
-export class PauseScene extends Phaser.Scene {
+/** Pause over the Game scene: Resume, Play again, Sound, Menu. P resumes on desktop. */
+export class PauseScene extends Popup {
   constructor() {
     super('Pause');
   }
 
   create(): void {
-    dimmer(this, 0.6);
-    panel(this.add.graphics(), 80, 380, 560, 520);
-    ltext(this, 360, 444, 'pause.title', {}, titleStyle(40, HEX.text, { fontStyle: '700' })).setOrigin(0.5);
-
+    this.setupFrame();
+    const r = this.frame(560, 520, 'pause.title');
+    const cx = this.W / 2;
     const mk = (y: number, opts: Omit<ButtonOptions, 'w' | 'h'>) =>
-      new UIButton(this, 360, y, { w: 472, h: 80, radius: 28, shadowDepth: 6, fontSize: 26, ...opts });
+      new UIButton(this, cx, r.y + y, { w: 472, h: 80, radius: 28, shadowDepth: 6, fontSize: 26, ...opts });
 
-    mk(530, { variant: 'primary', icon: 'play', labelKey: 'pause.resume', fontSize: 28, onClick: () => this.resumeGame() });
-    mk(626, {
+    mk(150, { variant: 'primary', icon: 'play', labelKey: 'pause.resume', fontSize: 28, onClick: () => this.resumeGame() });
+    mk(246, {
       icon: 'replay',
       labelKey: 'btn.replay',
       onClick: () => {
@@ -28,7 +26,7 @@ export class PauseScene extends Phaser.Scene {
         game.restartSame();
       }
     });
-    const sound = mk(722, {
+    const sound = mk(342, {
       icon: app.store.data.settings.sound ? 'sound-on' : 'sound-off',
       labelKey: 'settings.sound',
       onClick: () => {
@@ -36,18 +34,23 @@ export class PauseScene extends Phaser.Scene {
         this.scene.pause();
       }
     });
-    this.events.on('settingsClosed', () => sound.setIcon(app.store.data.settings.sound ? 'sound-on' : 'sound-off'));
-    mk(818, {
+    this.events.on('popupClosed', () => sound.setIcon(app.store.data.settings.sound ? 'sound-on' : 'sound-off'));
+    mk(438, {
       icon: 'home',
       labelKey: 'btn.home',
       onClick: () => {
         this.scene.stop('Game');
+        this.scene.stop();
         this.scene.start('Landing');
       }
+    });
+    this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'p' || e.key === 'P') this.resumeGame();
     });
   }
 
   private resumeGame(): void {
+    app.platform.level('level_resumed');
     this.scene.stop();
     this.scene.resume('Game');
   }

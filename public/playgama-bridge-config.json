@@ -1,0 +1,37 @@
+{
+  "loadingScreenType": "none",
+  "leaderboards": [
+    { "id": "main", "isMain": true }
+  ],
+  "saas": {
+    "publicToken": "<SET ME>"
+  },
+  "advertisement": {
+    "interstitial": {
+      "preloadOnStart": true,
+      "placementFallback": "interstitial"
+    },
+    "rewarded": {
+      "preloadOnStart": true,
+      "placementFallback": "rewarded"
+    }
+  },
+  "social": {
+    "shares": [{ "id": "score" }],
+    "invites": [{ "id": "default" }]
+  },
+  "dailyRewards": {
+    "rewards": ["coins_20", "coins_40", "coins_60", "coins_80", "coins_100", "coins_150", "skin_rare"],
+    "cycle": true,
+    "resetOnMiss": true
+  },
+  "crossPromo": {
+    "source": "config",
+    "games": []
+  },
+  "platforms": {
+    "facebook": {
+      "social": { "joinCommunity": { "isPage": true } }
+    }
+  }
+}

@@ -1,37 +1,25 @@
-import { GAME } from '../config';
-import { createFB } from '../fb';
-import type { EntryData } from '../fb/IFB';
-import { AdService } from './AdService';
-import { GrowthService } from './GrowthService';
+import { PlatformService } from '../platform/PlatformService';
 import { i18n } from './i18n';
 import { SoundService } from './SoundService';
 import { Store } from './storage';
 
-export type GameMode = 'normal' | 'daily' | 'challenge';
+export type GameMode = 'normal' | 'daily';
 
-/** Everything a game needs to start: mode, seed and, for challenges, who to beat. */
+/** Everything a game needs to start. */
 export interface GameStart {
   mode: GameMode;
   seed: number;
-  target?: number;
-  fromName?: string;
-  fromId?: string;
   tutorial?: boolean;
 }
 
-const fb = createFB();
-const store = new Store(fb);
+const platform = new PlatformService();
 
 /** App-wide services (one instance each). */
 export const app = {
-  fb,
-  store,
+  platform,
+  store: new Store(platform),
   i18n,
   sound: new SoundService(),
-  ads: new AdService(fb, GAME.rewardedPlacement),
-  growth: new GrowthService(fb, store),
-  /** Entry point data read once at start (challenge / invite / beat link). */
-  entry: null as EntryData | null,
-  /** A pending challenge the Landing banner offers until accepted or played. */
-  pendingChallenge: null as GameStart | null
+  /** UTC date (YYYY-MM-DD) from the platform's server time, read at start. */
+  today: new Date().toISOString().slice(0, 10)
 };
