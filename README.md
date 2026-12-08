@@ -65,7 +65,7 @@ cross-promo and ad settings.
 ## Before publishing
 
 1. In the Playgama Developer Console, create the game and a **SaaS leaderboard** with id `main` (higher is better),
-   then put its public token in `saas.publicToken` of `public/playgama-bridge-config.json` (now `<SET ME>`).
+   then put its public token in `saas.publicToken` of `public/playgama-bridge-config.json` (already set for this app). A player must have a Playgama account id for a score to be saved; signed-out players get a "Sign in to save scores" button on the leaderboard.
    The Config Editor can edit the rest of that file.
 2. Optional: add games to `crossPromo.games`, and the Facebook page for "Community".
 3. `npm run build && npm run zip`, upload `firefly-count.zip`, run the **QA Tool** / "Test Game" and fix what it reports.

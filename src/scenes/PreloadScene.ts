@@ -104,6 +104,8 @@ export class PreloadScene extends BaseScene {
 
     const [, now] = await Promise.all([app.store.load(), app.platform.now()]);
     app.today = utcDate(new Date(now));
+    // The board keeps each player's best, so re-sending it is safe and brings back earlier games.
+    void app.platform.submitBest(app.store.data.best);
     tick();
 
     const d = app.store.data;

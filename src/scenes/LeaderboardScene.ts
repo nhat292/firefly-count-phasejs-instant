@@ -130,7 +130,20 @@ export class LeaderboardScene extends BaseScene {
     const bg = panel(this.add.graphics(), x, top, 560, h);
     const jarH = wide ? 150 : 200;
     const jar = this.add.image(x + 280, top + 40 + jarH / 2, 'jar').setDisplaySize(jarH * 0.8, jarH);
-    const t = ltext(this, x + 280, top + 40 + jarH + 24, 'lb.empty', {}, bodyStyle(28, HEX.text, '700', { align: 'center', wordWrap: { width: 480 } })).setOrigin(0.5, 0);
+    const needsSignIn = app.platform.playerId === null && app.platform.canAuthorize;
+    const t = ltext(this, x + 280, top + 40 + jarH + 24, needsSignIn ? 'lb.signInHint' : 'lb.empty', {}, bodyStyle(28, HEX.text, '700', { align: 'center', wordWrap: { width: 480 } })).setOrigin(0.5, 0);
+    if (needsSignIn) {
+      const s = new UIButton(this, x + 280, top + h - 40 - 50, {
+        w: 472, h: 100, variant: 'primary', icon: 'leaderboard', labelKey: 'lb.signIn',
+        onClick: async () => {
+          if (!(await app.platform.authorize())) return;
+          await app.platform.submitBest(app.store.data.best);
+          if (this.scene.isActive()) void this.loadTab();
+        }
+      });
+      this.overlay.add([bg, jar, t, s]);
+      return;
+    }
     const played = app.store.data.lastDailyDate === app.today;
     const b = new UIButton(this, x + 280, top + h - 40 - 50, {
       w: 472, h: 100, variant: 'primary', icon: 'calendar', labelKey: 'landing.daily',

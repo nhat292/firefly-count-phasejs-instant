@@ -49,6 +49,8 @@
   "lb.allTime": "All time",
   "lb.you": "You",
   "lb.empty": "No scores yet. Be the first!",
+  "lb.signIn": "Sign in to save scores",
+  "lb.signInHint": "Sign in to Playgama to put your scores on the leaderboard.",
   "lb.loading": "Loading…",
   "reward.title": "Daily reward",
   "reward.day": "Day {n}",

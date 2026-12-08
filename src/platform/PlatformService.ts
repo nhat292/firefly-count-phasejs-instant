@@ -209,29 +209,67 @@ export class PlatformService extends Emitter {
 
   // ─── Leaderboards ────────────────────────────────────────────────────────
 
-  async setScore(score: number): Promise<void> {
-    const type = this.features.leaderboard;
-    if (!this.ready || type === LEADERBOARD_TYPE.NOT_AVAILABLE) return;
+  /** Playgama only saves leaderboard scores for players with an id (a signed-in account). */
+  get canAuthorize(): boolean {
+    return this.ready && bridge.player.isAuthorizationSupported && !bridge.player.isAuthorized;
+  }
+
+  /** Ask the platform to sign the player in. Resolves true once there is a player id. */
+  async authorize(): Promise<boolean> {
+    if (!this.ready) return false;
     try {
-      await bridge.leaderboards.setScore(GAME.leaderboard, score);
+      await bridge.player.authorize();
+    } catch (e) {
+      console.warn('[platform] authorize failed', e);
+    }
+    return this.playerId !== null;
+  }
+
+  /** 'ok' when the platform accepted the score; 'needs_auth' when there is no player to save it for. */
+  async setScore(score: number): Promise<'ok' | 'needs_auth' | 'failed' | 'skipped'> {
+    const type = this.features.leaderboard;
+    if (!this.ready || type === LEADERBOARD_TYPE.NOT_AVAILABLE || score <= 0) return 'skipped';
+    if (type === LEADERBOARD_TYPE.IN_GAME && this.playerId === null) {
+      console.warn('[platform] setScore needs_auth: no player id, sign in to save scores');
+      return 'needs_auth';
+    }
+    try {
+      // The SaaS leaderboard resolves with the server's JSON even when it refuses the score.
+      const res = (await bridge.leaderboards.setScore(GAME.leaderboard, Math.round(score))) as unknown;
+      const err = serverError(res);
+      if (err) {
+        console.warn('[platform] setScore failed:', err);
+        return 'failed';
+      }
+      return 'ok';
     } catch (e) {
       console.warn('[platform] setScore failed', e);
+      return 'failed';
     }
+  }
+
+  /** Send the saved best score again (the board keeps the best), so earlier games show up. */
+  async submitBest(best: number): Promise<void> {
+    if (best > 0 && this.playerId !== null) await this.setScore(best);
   }
 
   async entries(period: Period): Promise<LeaderboardRow[]> {
     if (!this.ready || this.features.leaderboard !== LEADERBOARD_TYPE.IN_GAME) return [];
     try {
-      const rows = await bridge.leaderboards.getEntries(GAME.leaderboard, {
+      const res = (await bridge.leaderboards.getEntries(GAME.leaderboard, {
         period: period === 'daily' ? LEADERBOARD_PERIOD.DAILY : LEADERBOARD_PERIOD.PERMANENT
-      });
+      })) as unknown;
+      if (!Array.isArray(res)) {
+        console.warn('[platform] getEntries unexpected result:', serverError(res) ?? res);
+        return [];
+      }
       const me = this.playerId;
-      return rows.map((r) => ({
+      return (res as Array<Record<string, unknown>>).map((r) => ({
         id: String(r.id),
-        name: r.name || '',
+        name: typeof r.name === 'string' ? r.name : '',
         score: Number(r.score) || 0,
         rank: Number(r.rank) || 0,
-        photo: r.photo || null,
+        photo: typeof r.photo === 'string' && r.photo ? r.photo : null,
         isMe: me !== null && String(r.id) === String(me)
       }));
     } catch (e) {
@@ -360,4 +398,14 @@ export class PlatformService extends Emitter {
     if (!this.ready || !this.features.crossPromo) return;
     void bridge.crossPromo.show().catch(() => undefined);
   }
+}
+
+/** The message of an error body such as {"statusCode":404,"message":"..."}, or null. */
+function serverError(res: unknown): string | null {
+  if (!res || typeof res !== 'object' || Array.isArray(res)) return null;
+  const r = res as { statusCode?: unknown; message?: unknown; error?: unknown };
+  const code = Number(r.statusCode);
+  if (Number.isFinite(code) && code >= 400) return `${code} ${String(r.message ?? r.error ?? '')}`.trim();
+  if (r.error) return String(r.message ?? r.error);
+  return null;
 }

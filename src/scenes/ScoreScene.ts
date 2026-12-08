@@ -6,6 +6,7 @@ import { freshSeed } from '../core/rng';
 import { BaseScene } from '../ui/BaseScene';
 import { ambientFirefly } from '../ui/Fireflies';
 import { bodyStyle, fitText, iconKey, ltext, panel, scoreStyle, titleStyle } from '../ui/theme';
+import { toast } from '../ui/Toast';
 import { UIButton } from '../ui/UIButton';
 import type { ScoreData } from './GameScene';
 
@@ -65,8 +66,12 @@ export class ScoreScene extends BaseScene {
   private async postScore(): Promise<void> {
     const { score } = this.sd;
     if (score <= 0) return;
-    await app.platform.setScore(score);
-    if (app.platform.features.leaderboard !== 'in_game') return;
+    const result = await app.platform.setScore(score);
+    if (result === 'needs_auth' && app.platform.canAuthorize && this.scene.isActive()) {
+      toast(this, i18n.t('lb.signInHint'), 3200);
+      return;
+    }
+    if (result !== 'ok' || app.platform.features.leaderboard !== 'in_game') return;
     const rows = await app.platform.entries('daily');
     const me = rows.find((r) => r.isMe);
     if (me && me.rank > 0) {

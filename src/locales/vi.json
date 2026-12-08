@@ -49,6 +49,8 @@
   "lb.allTime": "Mọi lúc",
   "lb.you": "Bạn",
   "lb.empty": "Chưa có ai. Hãy là người đầu tiên!",
+  "lb.signIn": "Đăng nhập để lưu điểm",
+  "lb.signInHint": "Đăng nhập Playgama để điểm của bạn lên bảng xếp hạng.",
   "lb.loading": "Đang tải…",
   "reward.title": "Quà mỗi ngày",
   "reward.day": "Ngày {n}",
