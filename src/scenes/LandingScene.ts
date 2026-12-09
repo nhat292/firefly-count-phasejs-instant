@@ -175,9 +175,7 @@ export class LandingScene extends BaseScene {
   }
 
   private play(): void {
-    const start: GameStart = { mode: 'normal', seed: freshSeed() };
-    if (!app.store.data.tutorialDone) start.tutorial = true;
-    this.scene.start('Game', start);
+    this.scene.start('Game', { mode: 'normal', seed: freshSeed() } satisfies GameStart);
   }
 
   private playDaily(): void {
