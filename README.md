@@ -58,6 +58,24 @@ button only when the platform supports it.
 | Social | `share('score')`, `inviteFriends('default')`, `joinCommunity()`, `addToHomeScreen()` — each only if `is…Supported` |
 | Daily reward | `dailyRewards.getRewards / getCurrentDay / getCurrentReward / claimCurrentReward` |
 | More games | `crossPromo.show()`, only when `platform.isExternalLinksAllowed` |
+| Version, telemetry | `gameVersion` (from `package.json`, set before `initialize`), `analytics.send` via `PlatformService.track()` |
+
+### Telemetry (custom events)
+
+Bridge already records sessions, ads, `game_ready` and the `level_*` messages; the game adds only what it alone knows.
+All values are bounded; no ids, text or URLs.
+
+| Event | When | Data |
+| --- | --- | --- |
+| `round_started` | A round's fireflies appear | `round_index` 1–10, `mode` normal/daily, `first_game` |
+| `round_completed` | The player confirms an answer | the above + `points`, `quality` perfect/partial/miss, `speed_bonus`, `replayed`, `answer_s` (0–30) |
+| `game_abandoned` | Menu or Play again from the pause menu mid-game | `round_index`, `mode`, `first_game`, `via` home/restart |
+| `results_exit` | Leaving the results screen | `to` again/menu/leaderboard, `mode` |
+| `performance_sample` | Every ~30 s of active, visible play (never menus, pause or a hidden tab) | Playgama's contract: `target_fps` 60, frame-time percentiles, long-frame counts, `game_version` |
+
+`first_game` is true until the player finishes a game, so the funnel of new players can be read on its own. A
+`round_started` without a `round_completed` and without `game_abandoned` is a player who closed the game mid-round.
+Bump `version` in `package.json` for every upload.
 
 `public/playgama-bridge-config.json` (copied to the build root) holds the leaderboard, share/invite ids, daily rewards,
 cross-promo and ad settings.

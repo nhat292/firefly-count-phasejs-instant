@@ -1,7 +1,7 @@
 {
   "name": "firefly-count",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Firefly Count (Đếm Đom Đóm) — HTML5 game for Playgama, built with Phaser 4",
   "scripts": {

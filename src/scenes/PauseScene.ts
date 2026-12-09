@@ -21,7 +21,8 @@ export class PauseScene extends Popup {
       icon: 'replay',
       labelKey: 'btn.replay',
       onClick: () => {
-        const game = this.scene.get('Game') as Phaser.Scene & { restartSame(): void };
+        const game = this.scene.get('Game') as Phaser.Scene & { restartSame(): void; abandon(via: 'home' | 'restart'): void };
+        game.abandon('restart');
         this.scene.stop();
         game.restartSame();
       }
@@ -39,6 +40,7 @@ export class PauseScene extends Popup {
       icon: 'home',
       labelKey: 'btn.home',
       onClick: () => {
+        (this.scene.get('Game') as Phaser.Scene & { abandon(via: 'home' | 'restart'): void }).abandon('home');
         this.scene.stop('Game');
         this.scene.stop();
         this.scene.start('Landing');

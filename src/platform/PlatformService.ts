@@ -1,6 +1,6 @@
 import bridge, { EVENT_NAME, INTERSTITIAL_STATE, LEADERBOARD_PERIOD, LEADERBOARD_TYPE, REWARDED_STATE } from '@playgama/bridge';
 import type { LeaderboardType } from '@playgama/bridge';
-import { GAME } from '../config';
+import { GAME, GAME_VERSION } from '../config';
 import { Emitter } from '../core/events';
 
 export type DeviceKind = 'mobile' | 'desktop';
@@ -58,6 +58,12 @@ export class PlatformService extends Emitter {
   private readySent = false;
 
   async init(): Promise<void> {
+    try {
+      // Before initialize, so every error report and analytics event carries the build version.
+      bridge.gameVersion = GAME_VERSION;
+    } catch {
+      /* older Bridge */
+    }
     try {
       await bridge.initialize();
       this.ready = true;
@@ -170,6 +176,20 @@ export class PlatformService extends Emitter {
   level(message: LevelMessage): void {
     if (!this.ready) return;
     void bridge.platform.sendMessage(message).catch(() => undefined);
+  }
+
+  /**
+   * A game-only analytics event (bridge.analytics.send). Name: stable snake_case; data: flat,
+   * bounded values only (no ids, text or URLs). Never resend what Bridge already records
+   * (platform messages, ads, sessions).
+   */
+  track(event: string, data?: Record<string, string | number | boolean>): void {
+    if (!this.ready) return;
+    try {
+      bridge.analytics.send(event, data);
+    } catch {
+      /* analytics must never break the game */
+    }
   }
 
   /** Server time in ms (for the daily seed), falling back to the device clock. */

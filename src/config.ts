@@ -1,3 +1,8 @@
+import { version } from '../package.json';
+
+/** Build version: Bridge gameVersion (error reports, analytics) and performance_sample. Bump for every upload. */
+export const GAME_VERSION: string = version;
+
 export const GAME = {
   /** Game id, used in the daily seed. */
   gid: 'g01',

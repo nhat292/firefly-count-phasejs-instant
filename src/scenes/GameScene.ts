@@ -76,6 +76,10 @@ export class GameScene extends BaseScene {
   private tutorial?: TutorialOverlay;
   private tutStep = -1;
   private bg?: Phaser.GameObjects.Image;
+  /** Telemetry: no game finished before this one (gamesPlayed counts finished games). */
+  private firstGame = false;
+  /** Changes with every (re)start, so a slide that ends after a restart or quit is ignored. */
+  private runId = 0;
 
   constructor() {
     super('Game');
@@ -97,6 +101,7 @@ export class GameScene extends BaseScene {
     this.flies = [];
     this.panel = undefined;
     this.tutorial = undefined;
+    this.runId++;
     this.tutStep = -1;
     this.state = 'show';
   }
@@ -106,6 +111,7 @@ export class GameScene extends BaseScene {
     const s = this.start;
     this.rounds = s.tutorial ? [tutorialRound()] : generateGame(makeRng(s.seed), GAME.rounds);
     this.prevBest = app.store.data.best;
+    this.firstGame = app.store.data.gamesPlayed === 0;
 
     if (s.mode === 'daily') {
       // One scored daily run per day: the attempt counts from the moment it starts.
@@ -125,6 +131,22 @@ export class GameScene extends BaseScene {
     };
     this.game.events.on('platformpause', onPause);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('platformpause', onPause));
+
+    // performance_sample counts only active play: off while paused (pause, ads, hidden tab) and after the game.
+    if (!s.tutorial) {
+      app.perf.setActive(true, performance.now());
+      const off = () => app.perf.setActive(false, performance.now());
+      const on = () => app.perf.setActive(this.state !== 'done', performance.now());
+      this.events.on(Phaser.Scenes.Events.PAUSE, off);
+      this.events.on(Phaser.Scenes.Events.RESUME, on);
+      // Scene events outlive a restart: remove these with the game they belong to.
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        this.events.off(Phaser.Scenes.Events.PAUSE, off);
+        this.events.off(Phaser.Scenes.Events.RESUME, on);
+        off();
+        app.perf.flush(performance.now());
+      });
+    }
 
     // Keyboard (desktop): P pauses; the answer panel takes digits, Tab, arrows, Enter.
     const kb = this.input.keyboard;
@@ -285,6 +307,7 @@ export class GameScene extends BaseScene {
     this.updateRoundPill();
     this.drawDots();
     this.showFlies(this.rounds[this.idx]);
+    if (!this.start.tutorial) app.platform.track('round_started', this.roundDims());
     if (this.start.tutorial) {
       if (!this.tutorial) this.tutorial = new TutorialOverlay(this, () => this.finishTutorial());
       this.showTutorialStep(0);
@@ -356,8 +379,11 @@ export class GameScene extends BaseScene {
     if (this.canOfferReplay()) panel.showAdButton(() => void this.replayWithAd());
     else panel.hideAdButton();
     panel.setInputEnabled(false);
+    const run = this.runId;
     await panel.slideIn();
-    panel = this.panel; // may have been rebuilt by a rotation during the slide
+    // A rotation may have rebuilt the panel during the slide; a restart or quit may have removed it.
+    if (run !== this.runId || !this.panel?.scene || !this.scene.isActive() && !this.scene.isPaused()) return;
+    panel = this.panel;
     panel.showNow();
     panel.setInputEnabled(true);
     this.answerElapsed = 0;
@@ -399,6 +425,16 @@ export class GameScene extends BaseScene {
     this.results.push(result);
     this.score += result.points;
     this.panel.reveal(result);
+    if (!this.start.tutorial) {
+      app.platform.track('round_completed', {
+        ...this.roundDims(),
+        points: result.points,
+        quality: result.quality,
+        speed_bonus: result.speedBonus,
+        replayed: this.replayed,
+        answer_s: Math.min(30, Math.round(this.answerElapsed / 1000))
+      });
+    }
     this.tutorial?.setVisible(false);
     this.tutStep = -1;
 
@@ -447,6 +483,7 @@ export class GameScene extends BaseScene {
   }
 
   update(_time: number, delta: number): void {
+    app.perf.frame(performance.now());
     if (this.state === 'show' && this.flies.length) {
       this.showElapsed += delta;
       const remaining = Math.max(0, this.showMs + FADE_IN - this.showElapsed);
@@ -464,6 +501,7 @@ export class GameScene extends BaseScene {
 
   private finish(): void {
     this.state = 'done';
+    app.perf.setActive(false, performance.now());
     app.platform.level('level_completed');
     const data: ScoreData = { start: this.start, results: this.results, score: this.score, prevBest: this.prevBest };
     this.time.delayedCall(200, () => this.scene.start('Score', data));
@@ -544,6 +582,17 @@ export class GameScene extends BaseScene {
     if (!this.start.tutorial) app.platform.level('level_paused');
     this.scene.launch('Pause');
     this.scene.pause();
+  }
+
+  /** Telemetry dimensions of the current round (all bounded). */
+  private roundDims(): Record<string, string | number | boolean> {
+    return { round_index: this.idx + 1, mode: this.start.mode, first_game: this.firstGame };
+  }
+
+  /** The player leaves an unfinished game from the pause menu. */
+  abandon(via: 'home' | 'restart'): void {
+    if (this.start.tutorial || this.state === 'done') return;
+    app.platform.track('game_abandoned', { ...this.roundDims(), via });
   }
 
   /** "Play again" from the pause menu: a new normal game (a daily run already counted). */

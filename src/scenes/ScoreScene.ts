@@ -240,6 +240,8 @@ export class ScoreScene extends BaseScene {
   private async leave(to: 'again' | 'menu' | 'leaderboard'): Promise<void> {
     if (this.leaving) return;
     this.leaving = true;
+    // Does a finished game lead to another one? (bounded: again / menu / leaderboard)
+    app.platform.track('results_exit', { to, mode: this.sd.start.mode });
     if (to !== 'leaderboard') await app.platform.showInterstitial();
     if (!this.scene.isActive()) return;
     if (to === 'again') this.scene.start('Game', { mode: 'normal', seed: freshSeed() } satisfies GameStart);
