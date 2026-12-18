@@ -109,7 +109,7 @@ export class PreloadScene extends BaseScene {
     tick();
 
     const d = app.store.data;
-    app.i18n.init(app.platform.language);
+    app.i18n.init(app.platform.language, app.store.data.settings.lang);
     app.sound.setSfx(d.settings.sound);
     app.sound.setMusic(d.settings.music);
     look.skin = d.skin;

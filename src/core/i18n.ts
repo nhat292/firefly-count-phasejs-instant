@@ -16,14 +16,14 @@ export function langFromPlatform(code: string | null | undefined): Lang {
 }
 
 /**
- * English is the default and fallback. The language comes from the platform at start (Playgama 3.4);
- * the switch in Settings only changes it for this session.
+ * English is the default and fallback. At start the language the player picked in Settings wins; without one
+ * it comes from the platform (Playgama 3.4). The Settings switch is saved for the next launch.
  */
 export class I18n extends Emitter {
   lang: Lang = 'en';
 
-  init(platformLanguage: string | null | undefined): void {
-    this.lang = langFromPlatform(platformLanguage);
+  init(platformLanguage: string | null | undefined, saved?: Lang): void {
+    this.lang = saved ?? langFromPlatform(platformLanguage);
   }
 
   setLang(lang: Lang): void {

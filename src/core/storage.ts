@@ -1,6 +1,8 @@
 import { DAILY_REWARDS, type SkinId } from '../config';
 
 export interface Settings {
+  /** Language picked in Settings; absent: follow the platform language. */
+  lang?: 'en' | 'vi';
   sound: boolean;
   music: boolean;
 }
@@ -65,7 +67,10 @@ export function sanitize(raw: Record<string, unknown>): PlayerData {
   d.streak = Math.max(0, num(raw.streak, 0));
   d.tutorialDone = bool(raw.tutorialDone, false);
   const s = obj(raw.settings);
-  if (s) d.settings = { sound: bool(s.sound, true), music: bool(s.music, true) };
+  if (s) {
+    d.settings = { sound: bool(s.sound, true), music: bool(s.music, true) };
+    if (s.lang === 'en' || s.lang === 'vi') d.settings.lang = s.lang;
+  }
   d.lastHomePrompt = num(raw.lastHomePrompt, 0);
   d.gamesPlayed = Math.max(0, num(raw.gamesPlayed, 0));
   d.coins = Math.max(0, Math.floor(num(raw.coins, 0)));

@@ -32,6 +32,7 @@ export class SettingsScene extends Popup {
         labelKey: `lang.${lang}`, fontSize: 26,
         onClick: () => {
           i18n.setLang(lang);
+          app.store.update({ settings: { ...app.store.data.settings, lang } });
           document.documentElement.lang = lang;
           buttons.forEach((b, j) => b.setVariant(LANGS[j] === lang ? 'primary' : 'dark'));
         }

@@ -37,4 +37,10 @@ describe('storage', () => {
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject({ coins: 5, best: 20 });
   });
+
+  it('keeps the language picked in Settings and drops an unknown one', () => {
+    expect(sanitize({ settings: '{"lang":"vi"}' }).settings.lang).toBe('vi');
+    expect(sanitize({ settings: '{"lang":"fr"}' }).settings.lang).toBeUndefined();
+    expect(sanitize({}).settings.lang).toBeUndefined();
+  });
 });
