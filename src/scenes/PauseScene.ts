@@ -1,4 +1,4 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import { app } from '../core/app';
 import { Popup } from '../ui/Popup';
 import { UIButton, type ButtonOptions } from '../ui/UIButton';
@@ -34,7 +34,11 @@ export class PauseScene extends Popup {
         this.scene.pause();
       }
     });
-    this.events.on('popupClosed', () => sound.setIcon(app.store.data.settings.sound ? 'sound-on' : 'sound-off'));
+    // Scene events outlive the scene's objects: remove the listener on shutdown, or the next Pause
+    // would call setIcon on this destroyed button.
+    const refreshSound = () => sound.setIcon(app.store.data.settings.sound ? 'sound-on' : 'sound-off');
+    this.events.on('popupClosed', refreshSound);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off('popupClosed', refreshSound));
     mk(438, {
       icon: 'home',
       labelKey: 'btn.home',

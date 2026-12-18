@@ -351,12 +351,15 @@ export class GameScene extends BaseScene {
 
   private async openAnswer(): Promise<void> {
     if (!this.panel) this.panel = this.makePanel();
+    const start = this.start;
     let panel = this.panel;
     panel.setSpeedRemaining(this.replayed ? null : SPEED_WINDOW_MS);
     if (this.canOfferReplay()) panel.showAdButton(() => void this.replayWithAd());
     else panel.hideAdButton();
     panel.setInputEnabled(false);
     await panel.slideIn();
+    // The game may have been left or restarted during the slide: init() then drops the panel.
+    if (this.start !== start || !this.panel) return;
     panel = this.panel; // may have been rebuilt by a rotation during the slide
     panel.showNow();
     panel.setInputEnabled(true);

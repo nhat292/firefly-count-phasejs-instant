@@ -53,9 +53,13 @@ export abstract class BaseScene extends Phaser.Scene {
   }
 
   /** Keep `apply` run whenever the visible area changes without an orientation change. */
-  protected cover(apply: () => void): void {
+  protected cover(apply: () => void, owner?: Phaser.GameObjects.GameObject): void {
     apply();
     this.covers.push(apply);
+    // A destroyed object must not be refitted: drop its cover with it.
+    owner?.once(Phaser.GameObjects.Events.DESTROY, () => {
+      this.covers = this.covers.filter((f) => f !== apply);
+    });
   }
 
   /** Night background covering the whole screen, bamboo kept at the bottom. */
@@ -65,7 +69,7 @@ export abstract class BaseScene extends Phaser.Scene {
       const v = this.view;
       const s = Math.max(v.w / img.width, v.h / img.height);
       img.setScale(s).setPosition(v.x + v.w / 2, v.y + v.h);
-    });
+    }, img);
     return img;
   }
 
@@ -76,7 +80,7 @@ export abstract class BaseScene extends Phaser.Scene {
       const v = this.view;
       r.setPosition(v.x - 2, v.y - 2).setSize(v.w + 4, v.h + 4);
       r.input?.hitArea.setTo(0, 0, v.w + 4, v.h + 4);
-    });
+    }, r);
     return r;
   }
 }

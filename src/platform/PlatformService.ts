@@ -59,6 +59,8 @@ export class PlatformService extends Emitter {
 
   async init(): Promise<void> {
     try {
+      // Before initialize, so every error report and event carries the build version.
+      bridge.gameVersion = __GAME_VERSION__;
       await bridge.initialize();
       this.ready = true;
     } catch (e) {
